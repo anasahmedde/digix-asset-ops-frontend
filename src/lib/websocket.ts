@@ -17,8 +17,11 @@ export class WebSocketClient {
   /** Built on every connect: the login token is renewed every half hour,
    *  and a reconnect carrying the one from page load was turned away. */
   private get url(): string {
+    // NEXT_PUBLIC_WS_URL (e.g. wss://ops-api.wizioners.com) when the pages are served by a CDN
+    // that cannot forward WebSockets; otherwise the host that served the page.
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    return `${protocol}//${window.location.host}${this.path}?token=${getToken("access_token") || ""}`;
+    const base = (process.env.NEXT_PUBLIC_WS_URL || `${protocol}//${window.location.host}`).replace(/\/+$/, "");
+    return `${base}${this.path}?token=${getToken("access_token") || ""}`;
   }
 
   connect(): void {
