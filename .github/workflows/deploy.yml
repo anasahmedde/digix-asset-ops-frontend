@@ -1,8 +1,10 @@
 name: Deploy to Production
 
-# main -> image in ECR -> new revision of the one Asset Management task
-# (web app, backend, worker, Redis) -> rolling update on ECS. GitHub signs in
-# to AWS with a short-lived role (OIDC); no AWS keys are stored here.
+# main -> static pages (next build with STATIC_EXPORT=1) -> AWS Amplify app dgx-asset-web.
+# Amplify serves the pages and forwards /api/* and /admin/* to the backend
+# (ops-api.wizioners.com); live notifications connect to the backend directly
+# (NEXT_PUBLIC_WS_URL), because Amplify cannot forward WebSockets.
+# GitHub signs in to AWS with a short-lived role (OIDC); no AWS keys are stored here.
 on:
   push:
     branches: [main]
@@ -18,8 +20,8 @@ concurrency:
 
 env:
   AWS_REGION: us-east-2
-  REPOSITORY: dgx-production-asset-frontend
-  CONTAINERS: frontend
+  AMPLIFY_APP_ID: d2ah0twz8et96e
+  AMPLIFY_BRANCH: main
 
 jobs:
   deploy:
@@ -27,35 +29,38 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the pages
+        run: npm run build
+        env:
+          STATIC_EXPORT: "1"
+          NEXT_PUBLIC_API_URL: /api
+          NEXT_PUBLIC_SUITE_URL: https://suite.wizioners.com
+          NEXT_PUBLIC_WS_URL: wss://ops-api.wizioners.com
+
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::746393610736:role/dgx-production-asset-deploy
           aws-region: ${{ env.AWS_REGION }}
 
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Build and push the image
+      - name: Publish to Amplify
         run: |
-          IMAGE=${{ steps.ecr.outputs.registry }}/$REPOSITORY:${GITHUB_SHA::7}
-          docker build --target production -t "$IMAGE" .
-          docker push "$IMAGE"
-          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
-
-      - name: Roll the service onto it
-        run: |
-          aws ecs describe-task-definition --task-definition dgx-production-asset --query taskDefinition > td.json
-          python3 - <<'EOF'
-          import json, os
-          t = json.load(open("td.json"))
-          for k in ("taskDefinitionArn", "revision", "status", "requiresAttributes", "compatibilities", "registeredAt", "registeredBy", "deregisteredAt"):
-              t.pop(k, None)
-          for c in t["containerDefinitions"]:
-              if c["name"] in os.environ["CONTAINERS"].split(","):
-                  c["image"] = os.environ["IMAGE"]
-          json.dump(t, open("td.json", "w"))
-          EOF
-          ARN=$(aws ecs register-task-definition --cli-input-json file://td.json --query taskDefinition.taskDefinitionArn --output text)
-          aws ecs update-service --cluster dgx-production-cluster --service dgx-production-asset --task-definition "$ARN" > /dev/null
-          echo "Rolling onto $ARN"
-          aws ecs wait services-stable --cluster dgx-production-cluster --services dgx-production-asset
+          rm -rf .next-export/cache
+          (cd .next-export && zip -qr ../site.zip .)
+          read -r JOB URL < <(aws amplify create-deployment --app-id "$AMPLIFY_APP_ID" --branch-name "$AMPLIFY_BRANCH" --query '[jobId,zipUploadUrl]' --output text)
+          curl -sSf -X PUT -H "Content-Type: application/zip" --upload-file site.zip "$URL"
+          aws amplify start-deployment --app-id "$AMPLIFY_APP_ID" --branch-name "$AMPLIFY_BRANCH" --job-id "$JOB" > /dev/null
+          for i in $(seq 1 60); do
+            S=$(aws amplify get-job --app-id "$AMPLIFY_APP_ID" --branch-name "$AMPLIFY_BRANCH" --job-id "$JOB" --query job.summary.status --output text)
+            echo "Amplify job $JOB: $S"
+            case "$S" in SUCCEED) exit 0 ;; FAILED|CANCELLED) exit 1 ;; esac
+            sleep 10
+          done
+          exit 1
