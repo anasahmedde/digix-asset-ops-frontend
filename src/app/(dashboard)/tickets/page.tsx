@@ -865,6 +865,7 @@ export default function TicketsPage() {
   const canRemove = canDelete("tickets");
   const router = useRouter();
   const searchParams = useSearchParams();
+  const openingRef = useRef<string | null>(null);
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [ticketPage, setTicketPage] = useState(1);
   const sort = useSortState();
@@ -873,7 +874,11 @@ export default function TicketsPage() {
   const [selected, setSelected] = useState<TicketItem | null>(null);
   const [detailTicket, setDetailTicket] = useState<TicketItem | null>(null);
   const [saving, setSaving] = useState(false);
-  const [filterValues, setFilterValues] = useState<Record<string, string>>({ status: "", priority: "", category: "", flag: "" });
+  // A link can arrive already filtered: ?flag=overdue | sla | unassigned |
+  // in_review | closed_only | in_progress_only, or ?status=<status>.
+  const [filterValues, setFilterValues] = useState<Record<string, string>>(() => ({
+    status: searchParams.get("status") ?? "", priority: "", category: "", flag: searchParams.get("flag") ?? "",
+  }));
   const [search, setSearch] = useState("");
   const [deviceOptions, setDeviceOptions] = useState<{ id: string; label: string }[]>([]);
   const [issueTypes, setIssueTypes] = useState<{ id: string; name: string }[]>([]);
@@ -968,13 +973,16 @@ export default function TicketsPage() {
     const openId = searchParams.get("open");
     if (!openId) {
       setDetailTicket(null);
-    } else if (detailTicket?.id !== openId && tickets.length > 0) {
-      const found = tickets.find((t) => t.id === openId);
-      if (found) showTicket(found);
-      else api.get(`/tickets/${openId}/`).then(({ data }) => setDetailTicket(data)).catch(() => toast.error("Ticket not found"));
+    } else if (detailTicket?.id !== openId && openingRef.current !== openId) {
+      // Straight to the ticket: it does not wait for the whole list to load.
+      openingRef.current = openId;
+      api.get(`/tickets/${openId}/`).then(({ data }) => setDetailTicket(data)).catch(() => {
+        toast.error("Ticket not found");
+        router.replace("/tickets", { scroll: false });
+      }).finally(() => { openingRef.current = null; });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, tickets]);
+  }, [searchParams]);
 
   async function loadFormOptions() {
     try {
@@ -1042,9 +1050,6 @@ export default function TicketsPage() {
     setCategoryValue(t.category); resetBillingAndExtras();
     setModalMode("edit"); loadFormOptions();
   }
-  function showTicket(t: TicketItem) {
-    api.get(`/tickets/${t.id}/`).then(({ data }) => setDetailTicket(data)).catch(() => setDetailTicket(t));
-  }
   function openDetail(t: TicketItem) {
     // push, not replace: Back should come out of the ticket to the list,
     // not out of Tickets altogether.
@@ -1111,6 +1116,16 @@ export default function TicketsPage() {
   }
 
   /* ── Render detail view (full-screen) if a ticket is open ──── */
+
+  // A link to one ticket opens on it: no flash of the list while it loads.
+  const openParam = searchParams.get("open");
+  if (openParam && detailTicket?.id !== openParam) {
+    return (
+      <div className="flex h-96 items-center justify-center" role="status" aria-label="Loading">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+      </div>
+    );
+  }
 
   if (detailTicket && user) {
     return (
@@ -1180,6 +1195,7 @@ export default function TicketsPage() {
                 { key: "in_review", label: "In Review", value: tickets.filter((t) => ["pending_review", "pending_ops_approval", "pending_client_approval"].includes(t.status)).length, tone: "violet", active: filterValues.flag === "in_review", onClick: () => toggleFlag("in_review") },
                 { key: "closed", label: "Closed", value: tickets.filter((t) => t.status === "closed").length, tone: "emerald", active: filterValues.flag === "closed_only", onClick: () => toggleFlag("closed_only") },
                 { key: "overdue", label: "Past Due Date", value: tickets.filter((t) => isActive(t) && t.due_date && t.due_date < todayIso).length, tone: "red", active: filterValues.flag === "overdue", onClick: () => toggleFlag("overdue") },
+                { key: "sla", label: "SLA Breached", value: tickets.filter((t) => isActive(t) && (t.escalated || t.is_response_overdue || t.assignment_escalated || t.due_date_escalated)).length, tone: "red", active: filterValues.flag === "sla", onClick: () => toggleFlag("sla") },
               ]}
             />
             <SegmentBar

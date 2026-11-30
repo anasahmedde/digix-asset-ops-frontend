@@ -9,7 +9,17 @@ const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+// How many requests are on their way: the busy bar at the top of the page
+// shows while any is (components/layout/busy-bar.tsx).
+let inFlight = 0;
+function busy(delta: number) {
+  inFlight = Math.max(inFlight + delta, 0);
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("api-busy", { detail: inFlight }));
+}
+export const requestsInFlight = () => inFlight;
+
 api.interceptors.request.use((config) => {
+  busy(1);
   if (typeof window !== "undefined") {
     const token = getToken("access_token");
     if (token) {
@@ -20,8 +30,9 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => { busy(-1); return response; },
   async (error) => {
+    busy(-1);
     const originalRequest = error.config;
     const requestUrl: string = originalRequest?.url || "";
 
