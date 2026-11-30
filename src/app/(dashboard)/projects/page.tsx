@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle,
@@ -39,6 +38,7 @@ import { CURRENCIES } from "@/lib/currency";
 import { useUser } from "@/lib/user-context";
 import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/badge";
+import { CLIENT_STATUSES } from "@/lib/project-status";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { Modal } from "@/components/ui/modal";
@@ -68,7 +68,7 @@ const PHASES = [
   { value: "procurement", label: "Procurement", tracks: "Every part procured and issued, every bought asset received" },
   { value: "production", label: "Production", tracks: "Every operation on every route finished" },
   { value: "installation", label: "Installation", tracks: "The installation checklist worked through on site" },
-  { value: "handover", label: "Handing Over", tracks: "Assets handed over and running" },
+  { value: "handover", label: "Completed", tracks: "Assets accepted by the client and running" },
 ];
 const OFF_RAMP_PHASES = [
   { value: "on_hold", label: "On Hold" },
@@ -87,8 +87,11 @@ const PROJECT_STATUSES = [
   { value: "at_risk", label: "At Risk" },
   { value: "delayed", label: "Delayed" },
   { value: "on_hold", label: "On Hold" },
+  { value: "sales_check", label: "Sales Check for Request Completion" },
   { value: "completed", label: "Completed" },
 ];
+// Work no longer running: not in the default "ongoing" list.
+const PARKED = ["sales_check", "completed", "on_hold"];
 const emptyForm = {
   name: "", description: "", status: "planning", phase: "planning",
   client: "", site: "", sites: [] as string[], manager: "", start_date: "", target_date: "",
@@ -259,6 +262,7 @@ interface ProjectStats {
   at_risk: number;
   delayed: number;
   completed: number;
+  by_status?: Record<string, number>;
   flagged_projects: {
     id: string;
     name: string;
@@ -356,7 +360,8 @@ export default function ProjectsPage() {
   const [clientFilter, setClientFilter] = useState("");
   const [siteFilter, setSiteFilter] = useState("");
   /** Which tile is showing. Blank is the default: the work still running. */
-  const [tile, setTile] = useState<"" | "all" | "on_track" | "at_risk" | "delayed" | "completed">("");
+  // ?group=in_process (from the home dashboard) opens on that tile.
+  const [tile, setTile] = useState<string>(search.get("group") ?? "");
   // Planning (estimate + budget approval) comes first; execution (stock,
   // procurement, delivery) follows once the budget is signed off.
   const [projectTab, setProjectTab] = useState<"planning" | "execution">("planning");
@@ -467,6 +472,7 @@ export default function ProjectsPage() {
       }
     } catch (err) {
       toast.error(getApiError(err, "Failed to load project"));
+      router.replace("/projects", { scroll: false });
     }
   }
 
@@ -810,7 +816,6 @@ export default function ProjectsPage() {
       // The project's own site is the first of the ones the order covers.
       site: form.sites[0] ?? null,
       manager: form.manager || null,
-      start_date: form.start_date || null,
       target_date: form.target_date || null,
       contract_type: form.contract_type,
       rental_end_date: form.contract_type === "rental" && form.rental_end_date ? form.rental_end_date : null,
@@ -945,8 +950,10 @@ export default function ProjectsPage() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Start date</label>
-            {/* Planned from today; an existing project's past start still saves as it is. */}
-            <input type="date" min={editingId ? undefined : todayIso()} value={form.start_date} onChange={(e) => setForm((f) => ({ ...f, start_date: e.target.value }))} className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary/50 focus:outline-none" />
+            {/* The day the project is created here: set by the system, not typed. */}
+            <p className="w-full rounded-lg border border-border bg-secondary/40 px-3 py-2 text-sm text-muted-foreground" title="A project starts the day it is created">
+              {editingId ? form.start_date || "—" : `${todayIso()} (today)`}
+            </p>
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Closing date</label>
@@ -967,9 +974,11 @@ export default function ProjectsPage() {
     </Modal>
   );
 
-  if (loading) {
+  // A link to one project opens on it: the loader stays until it is here,
+  // instead of the dashboard flashing first.
+  if (loading || (openId && detail?.id !== openId)) {
     return (
-      <div className="flex h-96 items-center justify-center">
+      <div className="flex h-96 items-center justify-center" role="status" aria-label="Loading">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
       </div>
     );
@@ -1650,24 +1659,20 @@ export default function ProjectsPage() {
   // The tile counts what the list below shows — the projects still being
   // worked — not everything ever raised, or the two disagree the moment a
   // project completes or goes on hold.
-  const parked = projects.filter((p) => ["completed", "on_hold"].includes(p.status)).length;
+  const parked = projects.filter((p) => PARKED.includes(p.status)).length;
   const total = Math.max((stats?.total ?? projects.length) - parked, 0);
-  const onTrack = stats?.on_track ?? 0;
-  const atRisk = stats?.at_risk ?? 0;
-  const delayed = stats?.delayed ?? 0;
-  const completed = stats?.completed ?? 0;
+  // Each client status with its count; together they are every project.
+  const byStatus = stats?.by_status ?? {};
+  const groupCount = (statuses: readonly string[]) =>
+    statuses.reduce((n, st) => n + (byStatus[st] ?? projects.filter((p) => p.status === st).length), 0);
+  const groups = CLIENT_STATUSES.map((g) => ({ ...g, count: groupCount(g.statuses) }));
+  const countOfGroup = (key: string) => groups.find((g) => g.key === key)?.count ?? 0;
 
-  const progressData = [
-    { name: `On Track (${onTrack})`, value: onTrack, color: "#10b981" },
-    { name: `At Risk (${atRisk})`, value: atRisk, color: "#f59e0b" },
-    { name: `Delayed (${delayed})`, value: delayed, color: "#ef4444" },
-  ].filter((d) => d.value > 0);
+  const progressData = groups
+    .filter((g) => g.count > 0)
+    .map((g) => ({ name: `${g.label} (${g.count})`, value: g.count, color: g.color }));
 
-  const healthData = [
-    { name: "On Track", value: onTrack },
-    { name: "At Risk", value: atRisk },
-    { name: "Delayed", value: delayed },
-  ];
+  const clientStatusData = groups.map((g) => ({ name: g.label, value: g.count, color: g.color }));
 
   const searching = query.trim().length > 0;
   // The tiles are the filter. A figure somebody reads and cannot click
@@ -1675,17 +1680,14 @@ export default function ProjectsPage() {
   // completes itself on handover then vanishes from the only list there is.
   const TILE_TESTS: Record<string, (p: Project) => boolean> = {
     all: () => true,
-    on_track: (p) => p.status === "on_track",
-    at_risk: (p) => p.status === "at_risk",
-    delayed: (p) => p.status === "delayed",
-    completed: (p) => p.status === "completed",
+    ...Object.fromEntries(CLIENT_STATUSES.map((g) => [g.key, (p: Project) => (g.statuses as readonly string[]).includes(p.status)])),
   };
   const ongoing = projects.filter((p) => {
     const matches = searching || statusFilter
       ? true
       : tile
-        ? TILE_TESTS[tile](p)
-        : !["completed", "on_hold"].includes(p.status);
+        ? (TILE_TESTS[tile] ?? TILE_TESTS.all)(p)
+        : !PARKED.includes(p.status);
     return matches && (!contractFilter || p.contract_type === contractFilter) && (!statusFilter || p.status === statusFilter)
       && (!clientFilter || p.client_name === clientFilter) && (!siteFilter || (p.site_names ?? (p.site_name ? [p.site_name] : [])).includes(siteFilter));
   });
@@ -1694,10 +1696,7 @@ export default function ProjectsPage() {
   const projectSiteOptions = [...new Set(projects.flatMap((p) => p.site_names ?? (p.site_name ? [p.site_name] : [])))].sort().map((n) => ({ value: n, label: n }));
   const TILE_TITLES: Record<string, string> = {
     all: "All Projects",
-    on_track: "On Track",
-    at_risk: "At Risk",
-    delayed: "Delayed",
-    completed: "Completed",
+    ...Object.fromEntries(CLIENT_STATUSES.map((g) => [g.key, g.label])),
   };
 
   function daysLeft(targetDate: string | null): string {
@@ -1763,18 +1762,33 @@ export default function ProjectsPage() {
         <StatCard
           label="Total Projects"
           value={total + parked}
-          subtitle={parked > 0 ? `${total} ongoing · ${parked} completed or on hold` : "ongoing"}
+          subtitle={parked > 0 ? `${total} ongoing · ${parked} completed, in sales check or on hold` : "ongoing"}
           icon={<ClipboardList className="h-5 w-5" />}
+          variant={tile === "all" ? "highlighted" : "default"}
           onClick={() => setTile((t) => (t === "all" ? "" : "all"))}
         />
-        <StatCard label="On Track" value={onTrack} subtitle={total > 0 ? `${((onTrack / total) * 100).toFixed(1)}%` : "0%"} icon={<CheckCircle className="h-5 w-5" />}
-          onClick={() => setTile((t) => (t === "on_track" ? "" : "on_track"))} />
-        <StatCard label="At Risk" value={atRisk} subtitle={total > 0 ? `${((atRisk / total) * 100).toFixed(1)}%` : "0%"} icon={<AlertTriangle className="h-5 w-5" />}
-          onClick={() => setTile((t) => (t === "at_risk" ? "" : "at_risk"))} />
-        <StatCard label="Delayed" value={delayed} subtitle={total > 0 ? `${((delayed / total) * 100).toFixed(1)}%` : "0%"} icon={<XCircle className="h-5 w-5" />}
-          onClick={() => setTile((t) => (t === "delayed" ? "" : "delayed"))} />
-        <StatCard label="Completed" value={completed} subtitle="This Month" icon={<Truck className="h-5 w-5" />}
-          onClick={() => setTile((t) => (t === "completed" ? "" : "completed"))} />
+        {([
+          ["planning", <ClipboardList key="i" className="h-5 w-5" />],
+          ["in_process", <CheckCircle key="i" className="h-5 w-5" />],
+          ["delayed", <XCircle key="i" className="h-5 w-5" />],
+          ["completed", <Truck key="i" className="h-5 w-5" />],
+        ] as const).map(([key, icon]) => {
+          const n = countOfGroup(key);
+          const salesCheck = countOfGroup("sales_check");
+          return (
+            <StatCard
+              key={key}
+              label={TILE_TITLES[key]}
+              value={n}
+              subtitle={key === "completed"
+                ? (salesCheck ? `+${salesCheck} in Sales Check` : "all work done")
+                : total > 0 ? `${((n / total) * 100).toFixed(1)}% of ongoing` : "0%"}
+              icon={icon}
+              variant={tile === key ? "highlighted" : "default"}
+              onClick={() => setTile((t) => (t === key ? "" : key))}
+            />
+          );
+        })}
       </div>
 
       {/* Ongoing Projects Table */}
@@ -1904,15 +1918,15 @@ export default function ProjectsPage() {
             <h3 className="mb-4 text-sm font-semibold text-foreground">Projects by Progress</h3>
             <DonutChart
               data={progressData.length > 0 ? progressData : [{ name: "No Data", value: 1, color: "#94a3b8" }]}
-              centerValue={total}
+              centerValue={total + parked}
               centerLabel="Total"
               size={140}
             />
           </div>
 
           <div className="rounded-xl border border-border bg-card p-5">
-            <h3 className="mb-4 text-sm font-semibold text-foreground">Projects by Status</h3>
-            <BarChart data={healthData} height={180} />
+            <h3 className="mb-4 text-sm font-semibold text-foreground">Projects by Client Status</h3>
+            <BarChart data={clientStatusData} height={180} />
           </div>
 
         </div>

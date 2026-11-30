@@ -1579,7 +1579,7 @@ export function HoursBasis({ visit: v, canEnter, crew }: {
                         <span className="mr-2 font-medium text-foreground/80">{d.label}</span>{d.spans.join(", ")}
                         {d.reckoned && (
                           <span title="No check-in or check-out that day: taken from the first or last work recorded"
-                            className="ml-1.5 rounded bg-amber-500/10 px-1 py-px font-medium text-amber-700">reckoned</span>
+                            className="ml-1.5 rounded bg-amber-500/10 px-1 py-px font-medium text-amber-700">estimated</span>
                         )}
                       </p>
                     ))}
@@ -1616,8 +1616,8 @@ export function HoursBasis({ visit: v, canEnter, crew }: {
       )}
       {spent?.reckoned && (
         <p className="text-2xs text-muted-foreground">
-          <span className="font-medium text-amber-700">Reckoned</span> times ran past a day with no pause or check-out,
-          so they stop at the last work recorded that day and restart at the first the next.{canEnter ? " Change the hours if you know better." : ""}
+          <span className="font-medium text-amber-700">Estimated</span> times: nobody checked out that day, so the
+          time stops at the last work recorded that day and restarts at the first work the next day.{canEnter ? " Change the hours if you know better." : ""}
         </p>
       )}
     </div>

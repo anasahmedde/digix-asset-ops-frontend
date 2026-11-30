@@ -480,7 +480,8 @@ export default function InstallationTrackerPage() {
         .then((res) => setDocuments(res.data.results ?? []))
         .catch(() => setDocuments([]));
     } catch {
-      // handled by error boundary
+      toast.error("That installation could not be found.");
+      router.replace("/installation-tracker", { scroll: false });
     }
   }
 
@@ -820,9 +821,12 @@ export default function InstallationTrackerPage() {
     }
   }
 
-  if (loading) {
+  // A link to one job opens on that job: the loader stays up until it is
+  // here, instead of the list flashing first.
+  const awaitingJob = openInstallation ? selected?.id !== openInstallation : !!openDevice;
+  if (loading || awaitingJob) {
     return (
-      <div className="flex h-96 items-center justify-center">
+      <div className="flex h-96 items-center justify-center" role="status" aria-label="Loading">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
       </div>
     );

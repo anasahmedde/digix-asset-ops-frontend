@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { SegmentBar, StatTiles } from "@/components/ui/analytics-strip";
 import { Pagination, pageSlice } from "@/components/ui/pagination";
+import { IssuedParts } from "@/components/assets/issued-parts";
 import { ProductionLeftovers } from "@/components/assets/production-leftovers";
 import { ProductionRoute, type ProductionStep } from "@/components/assets/production-route";
 import { Timeline, type TimelineItem, type TimelineTone } from "@/components/ui/timeline";
@@ -62,6 +63,9 @@ interface Device {
   display_image?: string | null;
   current_site: string | null;
   site_name: string | null;
+  /** Where it is kept until it is installed (e.g. Digix Head Office). */
+  held_at?: string | null;
+  held_at_name?: string | null;
   project: string | null;
   project_name: string | null;
   /** The project's id however the asset reached it (directly or by scope). */
@@ -834,7 +838,10 @@ export default function AssetsPage() {
       // Deep-linking straight to an asset still needs the technician, site and
       // client pickers the detail view's own dialogs use.
       loadOptions();
-    }).catch(() => toast.error("That asset could not be found."));
+    }).catch(() => {
+      toast.error("That asset could not be found.");
+      router.replace("/assets", { scroll: false });
+    });
     // detailView is deliberately not a dependency: it is what this sets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openDeviceId, loading, returnToDetailId]);
@@ -1449,6 +1456,16 @@ export default function AssetsPage() {
     return true;
   });
 
+  // A link to one asset opens on it: the loader stays until it is here,
+  // instead of the register flashing first.
+  if (openDeviceId && !returnToDetailId && detailView?.id !== openDeviceId) {
+    return (
+      <div className="flex h-96 items-center justify-center" role="status" aria-label="Loading">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+      </div>
+    );
+  }
+
   /* ─── DETAIL VIEW ─── */
   if (detailView) {
     const d = detailView;
@@ -1565,7 +1582,18 @@ export default function AssetsPage() {
                     <p className="mb-0.5 text-2xs font-medium uppercase tracking-wider text-muted-foreground">Project</p>
                     <p className="text-sm">{d.project_name ? <ProjectLink id={d.project_on} name={d.project_name} /> : "—"}</p>
                   </div>
-                  <MetaField label="Location" value={d.site_name} highlight />
+                  {/* Before installation the location is where the asset is kept
+                      (e.g. Digix Head Office); from installation on, its site. */}
+                  {PRE_INSTALL.includes(d.status) ? (
+                    <HeldAtField
+                      device={d}
+                      sites={sites}
+                      canEdit={canAny("edit_assets")}
+                      onSaved={(held) => setDetailView((v) => (v ? { ...v, ...held } : v))}
+                    />
+                  ) : (
+                    <MetaField label="Location" value={d.site_name} highlight />
+                  )}
                   <MetaField label="Installation Date" value={d.installation_date ? formatDate(d.installation_date) : null} />
                   <MetaField
                     label="Dimensions"
@@ -2612,6 +2640,7 @@ export default function AssetsPage() {
                       </div>
                     );
                   })()}
+                  <IssuedParts deviceId={d.id} />
                   {d.notes && (
                     <div>
                       <h4 className="text-sm font-semibold text-foreground mb-2">Notes</h4>
@@ -3536,6 +3565,51 @@ function ProjectLink({ id, name }: { id?: string | null; name: string }) {
     <Link href={`/projects?project=${id}`} className="font-medium text-primary hover:underline" title={`Open ${name}`}>
       {name}
     </Link>
+  );
+}
+
+// Statuses before the asset is installed: it is kept somewhere, not at a site.
+const PRE_INSTALL = ["procured", "in_transit", "in_production", "in_stock", "assigned"];
+
+/** Where an asset not yet installed is kept, and the picker to change it. */
+function HeldAtField({ device, sites, canEdit, onSaved }: {
+  device: { id: string; held_at?: string | null; held_at_name?: string | null };
+  sites: { id: string; label: string }[];
+  canEdit: boolean;
+  onSaved: (held: { held_at: string | null; held_at_name: string | null }) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  async function save(siteId: string) {
+    setSaving(true);
+    try {
+      const { data } = await api.patch(`/assets/devices/${device.id}/`, { held_at: siteId || null });
+      onSaved({ held_at: data.held_at, held_at_name: data.held_at_name });
+      toast.success(siteId ? `Location set to ${data.held_at_name}` : "Location cleared");
+    } catch (err) {
+      toast.error(getApiError(err, "Could not set the location"));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="min-w-0">
+      <label htmlFor="held_at" className="mb-0.5 block text-2xs font-medium uppercase tracking-wider text-muted-foreground">Location</label>
+      {canEdit ? (
+        <select
+          id="held_at"
+          value={device.held_at ?? ""}
+          disabled={saving}
+          onChange={(e) => save(e.target.value)}
+          title="Where the asset is kept until it is installed"
+          className="h-8 w-full max-w-[14rem] truncate rounded-lg border border-border bg-background px-2 text-sm font-medium text-primary focus:border-primary/50 focus:outline-none disabled:opacity-60"
+        >
+          <option value="">Not set</option>
+          {sites.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+        </select>
+      ) : (
+        <p className="text-sm font-medium text-primary">{device.held_at_name || "—"}</p>
+      )}
+    </div>
   );
 }
 
