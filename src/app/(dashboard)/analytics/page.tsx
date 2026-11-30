@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -7,7 +8,6 @@ import {
   HardDrive,
   Ticket,
   Shield,
-  PackageOpen,
   ShoppingCart,
   Receipt,
   Wrench,
@@ -79,6 +79,14 @@ const STATUS_COLORS: Record<string, string> = {
 function getStatusColor(status: string): string {
   return STATUS_COLORS[status.toLowerCase()] ?? "bg-gray-400";
 }
+
+// The asset statuses as the Assets screen names them, in lifecycle order.
+const ASSET_STATUS_LABEL: Record<string, string> = {
+  procured: "In Procurement", in_transit: "In Transit", in_production: "In Production", in_stock: "In Stock",
+  assigned: "Assigned", installed: "Installed", active: "Active", under_maintenance: "Under Maintenance",
+  client_property: "Client Property", decommissioned: "Decommissioned",
+};
+const ASSET_ORDER = Object.keys(ASSET_STATUS_LABEL);
 
 function formatLabel(status: string): string {
   return status
@@ -215,7 +223,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Top stats row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-3">
         <div className="bg-card rounded-xl border border-border p-6">
           <div className="flex items-center justify-between">
             <div>
@@ -252,36 +260,27 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        <div className="bg-card rounded-xl border border-border p-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-3xl font-bold text-foreground">{data.inventory.lowStockCount.toLocaleString()}</p>
-              <p className="text-sm text-muted-foreground mt-1">Low Stock Items</p>
-            </div>
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-red-500 to-rose-600">
-              <PackageOpen className="h-6 w-6 text-white" />
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* Breakdown row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {/* Device Status Breakdown */}
         <div className="bg-card rounded-xl border border-border p-6">
-          <h2 className="text-base font-semibold text-foreground mb-4">Device Status Breakdown</h2>
+          <h2 className="text-base font-semibold text-foreground mb-4">Asset Status Breakdown</h2>
           <div className="space-y-3">
             {Object.entries(data.devices.byStatus).length === 0 ? (
-              <p className="text-sm text-muted-foreground">No device data</p>
+              <p className="text-sm text-muted-foreground">No asset data</p>
             ) : (
-              Object.entries(data.devices.byStatus).map(([status, count]) => (
-                <div key={status} className="flex items-center justify-between">
+              Object.entries(data.devices.byStatus)
+                .sort(([a], [b]) => (ASSET_ORDER.indexOf(a) + 1 || 99) - (ASSET_ORDER.indexOf(b) + 1 || 99))
+                .map(([status, count]) => (
+                <Link key={status} href={`/assets?status=${status}`} className="-mx-2 flex items-center justify-between rounded-md px-2 py-0.5 transition-colors hover:bg-secondary">
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-full ${getStatusColor(status)}`} />
-                    <span className="text-sm text-foreground">{formatLabel(status)}</span>
+                    <span className="text-sm text-foreground">{ASSET_STATUS_LABEL[status] ?? formatLabel(status)}</span>
                   </div>
                   <span className="text-sm font-semibold text-foreground">{count}</span>
-                </div>
+                </Link>
               ))
             )}
           </div>
@@ -292,13 +291,13 @@ export default function AnalyticsPage() {
           <h2 className="text-base font-semibold text-foreground mb-4">Ticket Status Breakdown</h2>
           <div className="space-y-3">
             {Object.entries(data.tickets.byStatus).map(([status, count]) => (
-              <div key={status} className="flex items-center justify-between">
+              <Link key={status} href={`/tickets?status=${status}`} className="-mx-2 flex items-center justify-between rounded-md px-2 py-0.5 transition-colors hover:bg-secondary">
                 <div className="flex items-center gap-2">
                   <span className={`h-2.5 w-2.5 rounded-full ${getStatusColor(status)}`} />
                   <span className="text-sm text-foreground">{formatLabel(status)}</span>
                 </div>
                 <span className="text-sm font-semibold text-foreground">{count}</span>
-              </div>
+              </Link>
             ))}
           </div>
         </div>

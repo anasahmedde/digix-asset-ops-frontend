@@ -44,6 +44,7 @@ const STATUS_MAP: Record<string, BadgeVariant> = {
   open: "info",
   in_progress: "warning",
   at_risk: "warning",
+  sales_check: "info",
   under_maintenance: "warning",
   client_property: "info",
   pending: "warning",

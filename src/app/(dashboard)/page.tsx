@@ -21,10 +21,9 @@ import { StickyNotes } from "@/components/dashboard/sticky-notes";
 import { DeskClock } from "@/components/dashboard/desk-clock";
 import { ListTile } from "@/components/dashboard/list-tile";
 import { StatCard } from "@/components/ui/stat-card";
-import { DonutChart } from "@/components/charts/donut-chart";
-import { BarChart } from "@/components/charts/bar-chart";
 import { useUser } from "@/lib/user-context";
 import { formatDate } from "@/lib/utils";
+import { CLIENT_STATUSES } from "@/lib/project-status";
 
 const StatusMap = dynamic(() => import("@/components/map/status-map"), {
   ssr: false,
@@ -87,6 +86,12 @@ interface AlertItem {
   site_city: string | null;
   created_at: string;
 }
+
+// What each alert is about, as the Recent Alerts list labels it.
+const ALERT_KIND: Record<string, string> = {
+  device_status: "Asset", maintenance_due: "Maintenance", warranty_expiry: "Warranty",
+  inventory_low: "Stock", ticket_overdue: "Ticket", project: "Project", installation: "Installation", system: "System",
+};
 
 interface MaintenanceStats {
   total: number;
@@ -188,7 +193,7 @@ export default function DashboardPage() {
         const [statsRes, mapRes, alertsRes, maintRes, maintMapRes, ticketsRes, projectsRes, escInstRes] = await Promise.allSettled([
           api.get("/assets/devices/dashboard_stats/"),
           api.get("/assets/devices/map_data/"),
-          api.get("/analytics/alerts/", { params: { page_size: 5, ordering: "-created_at", is_dismissed: false } }),
+          api.get("/analytics/alerts/", { params: { page_size: 10, ordering: "-created_at", is_dismissed: false } }),
           api.get("/maintenance/schedules/", { params: { page_size: 1000 } }),
           api.get("/maintenance/schedules/map_data/"),
           api.get("/tickets/", { params: { page_size: 1000 } }),
@@ -231,20 +236,10 @@ export default function DashboardPage() {
   const inStock = sum("in_stock");
   // Procurement up to In Stock: bought or being built, not yet ready to install.
   const inProduction = sum("procured", "in_transit", "in_production");
-  const pipeline = sum("procured", "in_transit", "assigned");
   const underMaint = sum("under_maintenance");
-  const clientProperty = sum("client_property");
   const outOfService = sum("decommissioned");
 
 
-  const statusDistData = [
-    { name: "Active", value: working, color: "#10b981" },
-    { name: "In Stock", value: inStock, color: "#6366f1" },
-    { name: "Pipeline", value: pipeline, color: "#8b5cf6" },
-    { name: "Under Maintenance", value: underMaint, color: "#f59e0b" },
-    { name: "Client Property", value: clientProperty, color: "#5c8aa3" },
-    { name: "Out of Service", value: outOfService, color: "#ef4444" },
-  ].filter((d) => d.value > 0);
 
   const escalatedTickets = tickets.filter((t) => t.escalated || t.is_response_overdue);
   const countOf = (list: { status: string }[], ...statuses: string[]) =>
@@ -252,30 +247,24 @@ export default function DashboardPage() {
   // The same six tiles the Tickets screen shows, counted the same way.
   const ticketActive = (t: TicketLite) => !["closed", "approved", "rejected", "cancelled"].includes(t.status);
   const todayIso = new Date().toLocaleDateString("en-CA");
-  const TICKET_TILES: { key: string; label: string; value: number; cls: string }[] = [
-    { key: "unassigned", label: "Unassigned", value: tickets.filter((t) => ticketActive(t) && !t.assigned_to).length, cls: "bg-amber-500/10 text-amber-600" },
-    { key: "in_progress", label: "In Progress", value: countOf(tickets, "in_progress"), cls: "bg-amber-500/10 text-amber-600" },
-    { key: "in_review", label: "In Review", value: countOf(tickets, "pending_review", "pending_ops_approval", "pending_client_approval"), cls: "bg-purple-500/10 text-purple-600" },
-    { key: "closed", label: "Closed", value: countOf(tickets, "closed"), cls: "bg-emerald-500/10 text-emerald-600" },
-    { key: "overdue", label: "Past Due Date", value: tickets.filter((t) => ticketActive(t) && !!t.due_date && t.due_date < todayIso).length, cls: "bg-red-500/10 text-red-600" },
+  // Each tile opens the Tickets list filtered to what it counts (?flag=…).
+  const TICKET_TILES: { key: string; flag: string; label: string; value: number; cls: string }[] = [
+    { key: "unassigned", flag: "unassigned", label: "Unassigned", value: tickets.filter((t) => ticketActive(t) && !t.assigned_to).length, cls: "bg-amber-500/10 text-amber-600" },
+    { key: "in_progress", flag: "in_progress_only", label: "In Progress", value: countOf(tickets, "in_progress"), cls: "bg-amber-500/10 text-amber-600" },
+    { key: "in_review", flag: "in_review", label: "In Review", value: countOf(tickets, "pending_review", "pending_ops_approval", "pending_client_approval"), cls: "bg-purple-500/10 text-purple-600" },
+    { key: "closed", flag: "closed_only", label: "Closed", value: countOf(tickets, "closed"), cls: "bg-emerald-500/10 text-emerald-600" },
+    { key: "overdue", flag: "overdue", label: "Past Due Date", value: tickets.filter((t) => ticketActive(t) && !!t.due_date && t.due_date < todayIso).length, cls: "bg-red-500/10 text-red-600" },
+    { key: "sla", flag: "sla", label: "SLA Breached", value: escalatedTickets.filter(ticketActive).length, cls: "bg-red-500/10 text-red-600" },
   ];
   const ticketSummary = {
     openWorkload: tickets.filter(ticketActive).length,
     escalated: escalatedTickets.length,
   };
 
-  // The same statuses the Projects module uses.
-  const PROJECT_STATUSES: { key: string; label: string; cls: string }[] = [
-    { key: "planning", label: "Planning", cls: "bg-sky-500/10 text-sky-600" },
-    { key: "on_track", label: "On Track", cls: "bg-emerald-500/10 text-emerald-600" },
-    { key: "at_risk", label: "At Risk", cls: "bg-amber-500/10 text-amber-600" },
-    { key: "delayed", label: "Delayed", cls: "bg-red-500/10 text-red-600" },
-    { key: "on_hold", label: "On Hold", cls: "bg-slate-500/10 text-slate-600" },
-    { key: "completed", label: "Completed", cls: "bg-primary/10 text-primary" },
-  ];
+  // The client statuses the Projects dashboard counts (lib/project-status).
   const projectSummary = {
     total: projects.length,
-    completed: countOf(projects, "completed"),
+    completed: countOf(projects, "completed", "sales_check"),
     avgProgress: projects.length > 0 ? Math.round(projects.reduce((a, p) => a + (p.progress ?? 0), 0) / projects.length) : 0,
   };
 
@@ -304,7 +293,7 @@ export default function DashboardPage() {
       <div className="min-w-0 space-y-4">
 
       {ticketSummary.escalated > 0 && (
-        <Link href="/tickets" className="flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 transition-colors hover:bg-red-500/10">
+        <Link href="/tickets?flag=sla" className="flex items-center gap-3 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 transition-colors hover:bg-red-500/10">
           <AlertCircle className="h-5 w-5 shrink-0 text-red-500" />
           <p className="text-sm font-medium text-red-600">
             {ticketSummary.escalated} ticket{ticketSummary.escalated > 1 ? "s" : ""} under-performance / unsatisfactory — response SLA breached
@@ -404,24 +393,6 @@ export default function DashboardPage() {
             ]}
           />
 
-          {/* Quick Summary */}
-          <div className="rounded-xl border border-border bg-card p-5">
-            <h3 className="text-sm font-semibold text-foreground mb-3">Quick Summary</h3>
-            <DonutChart
-              data={statusDistData.length > 0 ? statusDistData : [{ name: "No Data", value: 1, color: "#94a3b8" }]}
-              centerValue={total}
-              centerLabel="Total"
-              size={120}
-              showLegend={true}
-            />
-            <Link
-              href="/analytics"
-              className="mt-4 block rounded-lg border border-primary/30 py-2 text-center text-xs font-medium text-primary transition-colors hover:bg-primary/5"
-            >
-              View Detailed Report →
-            </Link>
-          </div>
-
           {/* Recent Alerts */}
           <ListTile
             title="Recent Alerts"
@@ -441,16 +412,16 @@ export default function DashboardPage() {
                   }}
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-medium text-foreground">
-                    {alert.device_code ? `Screen ID: ${alert.device_code}` : alert.title}
+                  <p className="truncate text-xs font-medium text-foreground">{alert.title}</p>
+                  <p className="truncate text-2xs text-muted-foreground">
+                    {ALERT_KIND[alert.category] ?? "Alert"}
+                    {alert.site_name ? ` · ${alert.site_name}${alert.site_city ? `, ${alert.site_city}` : ""}` : ""}
                   </p>
-                  {alert.device_code && <p className="truncate text-2xs text-muted-foreground">{alert.title}</p>}
-                  {alert.site_name && (
-                    <p className="text-2xs text-muted-foreground">{alert.site_name}{alert.site_city ? `, ${alert.site_city}` : ""}</p>
-                  )}
                 </div>
-                <span className="shrink-0 text-2xs text-muted-foreground">
-                  {new Date(alert.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                <span className="shrink-0 text-2xs text-muted-foreground" title={new Date(alert.created_at).toLocaleString()}>
+                  {new Date(alert.created_at).toDateString() === new Date().toDateString()
+                    ? new Date(alert.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+                    : formatDate(alert.created_at)}
                 </span>
               </div>
             ))}
@@ -483,10 +454,12 @@ export default function DashboardPage() {
             <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${projectSummary.avgProgress}%` }} />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            {PROJECT_STATUSES.map((row) => (
-              <Link key={row.key} href={`/projects?status=${row.key}`} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-primary/5">
+            {CLIENT_STATUSES.map((row) => (
+              <Link key={row.key} href={`/projects?group=${row.key}`} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-primary/5">
                 <span className="min-w-0 truncate text-xs font-medium text-foreground">{row.label}</span>
-                <span className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold tabular-nums ${row.cls}`}>{countOf(projects, row.key)}</span>
+                <span className="ml-2 shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold tabular-nums" style={{ color: row.color, backgroundColor: `${row.color}1a` }}>
+                  {countOf(projects, ...row.statuses)}
+                </span>
               </Link>
             ))}
           </div>
@@ -510,7 +483,7 @@ export default function DashboardPage() {
           </div>
           <div className="grid grid-cols-2 gap-2">
             {TICKET_TILES.map((row) => (
-              <Link key={row.key} href="/tickets" className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-primary/5">
+              <Link key={row.key} href={`/tickets?flag=${row.flag}`} className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-primary/5">
                 <span className="min-w-0 truncate text-xs font-medium text-foreground">{row.label}</span>
                 <span className={`ml-2 shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold tabular-nums ${row.cls}`}>{row.value}</span>
               </Link>
@@ -525,13 +498,13 @@ export default function DashboardPage() {
           // has no price yet sits at the bottom.
           const rowsAll = [
             ...highValue.map((p) => ({
-              key: `p-${p.id}`, name: p.name, code: `${p.type_code} · unique`, qty: <Qty value={p.in_stock_count} unit="piece" />,
+              key: `p-${p.id}`, name: p.name, qty: <Qty value={p.in_stock_count} unit="piece" />,
               unit: p.unit_cost ? Number(p.unit_cost).toLocaleString() : "—",
               value: p.unit_cost ? Number(p.unit_cost) * p.in_stock_count : null,
               unwatch: () => setWatch("product", p.id, false),
             })),
             ...watchedItems.map((it) => ({
-              key: `i-${it.id}`, name: it.material_name ?? it.sku, code: `${it.sku} · generic`, qty: <Qty value={it.quantity} unit={it.unit} />,
+              key: `i-${it.id}`, name: it.material_name ?? it.sku, qty: <Qty value={it.quantity} unit={it.unit} />,
               unit: it.unit_cost ? Number(it.unit_cost).toLocaleString() : "—",
               value: it.total_value != null ? Number(it.total_value) : null,
               unwatch: () => setWatch("item", it.id, false),
@@ -541,6 +514,9 @@ export default function DashboardPage() {
             .map((r) => ({ ...r, amount: r.value != null ? r.value.toLocaleString() : "—" }));
           const totalValue = highValue.reduce((sum, p) => sum + Number(p.unit_cost ?? 0) * p.in_stock_count, 0)
             + watchedItems.reduce((sum, it) => sum + Number(it.total_value ?? 0), 0);
+          // Item · Price · Qty · Total, the way a stock sheet reads.
+          const COLS = "grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_6rem_1rem] items-center gap-2";
+          const totalQty = highValue.reduce((n, p) => n + p.in_stock_count, 0) + watchedItems.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
           return (
             <ListTile
               fill
@@ -549,7 +525,15 @@ export default function DashboardPage() {
               count={rowsAll.length}
               preview={6}
               empty="No components on the watchlist yet. Pick one from “Watch…” to see its quantity and value here."
-              footer={rowsAll.length > 0 ? <>Total value in hand: <span className="font-semibold text-foreground">{totalValue.toLocaleString()}</span></> : undefined}
+              header={rowsAll.length > 0 ? (
+                <div className={`${COLS} px-3 text-2xs font-semibold uppercase tracking-wider text-muted-foreground`}>
+                  <span>Item</span><span className="text-right">Price</span><span className="text-right">Qty</span><span className="text-right">Total</span><span />
+                </div>
+              ) : undefined}
+              footer={rowsAll.length > 0 ? (
+                <>Total items: <span className="font-semibold tabular-nums text-foreground">{totalQty.toLocaleString()}</span>
+                  {" · "}Total value: <span className="font-semibold tabular-nums text-foreground">{totalValue.toLocaleString()}</span></>
+              ) : undefined}
               action={canWatch ? (
                 <select
                   value=""
@@ -563,29 +547,25 @@ export default function DashboardPage() {
                   <option value="">+ Watch…</option>
                   <optgroup label="Unique components">
                     {watchOptions.products.filter((p) => !p.is_high_value).map((p) => (
-                      <option key={p.id} value={`product:${p.id}`}>{p.name} · {p.type_code}</option>
+                      <option key={p.id} value={`product:${p.id}`}>{p.name}</option>
                     ))}
                   </optgroup>
                   <optgroup label="Generic components">
                     {watchOptions.items.filter((it) => !it.watch_on_dashboard).map((it) => (
-                      <option key={it.id} value={`item:${it.id}`}>{it.material_name ?? it.sku} · {it.sku}</option>
+                      <option key={it.id} value={`item:${it.id}`}>{it.material_name ?? it.sku}</option>
                     ))}
                   </optgroup>
                 </select>
               ) : undefined}
               rows={rowsAll.map((r) => (
-                <div key={r.key} className="flex items-center gap-3 rounded-lg border border-border/60 px-3 py-1.5">
-                  <div className="min-w-0 flex-1 truncate text-xs">
-                    <span className="font-medium text-foreground">{r.name}</span>
-                    <span className="ml-2 font-mono text-2xs text-muted-foreground">{r.code}</span>
-                  </div>
-                  <div className="shrink-0 whitespace-nowrap text-right text-xs">
-                    <span className="font-medium text-foreground">{r.qty}</span>
-                    <span className="ml-2 text-muted-foreground" title="Unit cost → value in hand">{r.unit} → <span className="font-medium text-foreground">{r.amount}</span></span>
-                  </div>
-                  {canWatch && (
-                    <button onClick={r.unwatch} title="Stop watching" className="shrink-0 text-xs text-muted-foreground hover:text-destructive">×</button>
-                  )}
+                <div key={r.key} className={`${COLS} rounded-lg border border-border/60 px-3 py-1.5 text-xs tabular-nums`}>
+                  <span className="truncate font-medium text-foreground" title={r.name}>{r.name}</span>
+                  <span className="text-right text-muted-foreground">{r.unit}</span>
+                  <span className="text-right text-foreground">{r.qty}</span>
+                  <span className="text-right font-medium text-foreground">{r.amount}</span>
+                  {canWatch ? (
+                    <button onClick={r.unwatch} title="Stop watching" aria-label={`Stop watching ${r.name}`} className="text-xs text-muted-foreground hover:text-destructive">×</button>
+                  ) : <span />}
                 </div>
               ))}
             />

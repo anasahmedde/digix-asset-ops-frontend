@@ -1,7 +1,7 @@
 "use client";
 
 import { Bell, ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -16,7 +16,7 @@ const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 /** One dated thing on the calendar: planned by somebody, or fixed by a project. */
 interface Item {
   id: string;
-  kind: "event" | "project_target" | "project_start" | "milestone";
+  kind: "event" | "project_target" | "project_start" | "milestone" | "escalation";
   title: string;
   date: string;
   time: string | null;
@@ -27,6 +27,8 @@ interface Item {
   owner_name?: string;
   scope?: "self" | "team";
   remind_days_before?: number;
+  /** Where the item opens (an escalated ticket or installation). */
+  link?: string;
 }
 interface ProjectRef { id: string; name: string }
 
@@ -35,6 +37,7 @@ const KIND: Record<Item["kind"], { dot: string; label: string }> = {
   project_target: { dot: "bg-amber-500", label: "Closing" },
   project_start: { dot: "bg-sky-500", label: "Start" },
   milestone: { dot: "bg-violet-500", label: "Milestone" },
+  escalation: { dot: "bg-red-500", label: "Escalation" },
 };
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -231,7 +234,8 @@ export function DeskClock() {
             >
               <span className="leading-none">{d.getDate()}</span>
               <span className="mt-0.5 flex h-1 gap-0.5">
-                {[...new Set(marks.map((m) => m.kind))].slice(0, 3).map((k) => (
+                {/* An escalation is always one of the dots shown: red, first. */}
+                {[...new Set(marks.map((m) => m.kind))].sort((a, b) => Number(b === "escalation") - Number(a === "escalation")).slice(0, 3).map((k) => (
                   <span key={k} className={cn("h-1 w-1 rounded-full", isSel ? "bg-primary-foreground" : KIND[k].dot)} />
                 ))}
               </span>
@@ -323,10 +327,12 @@ export function DeskClock() {
 
 function Row({ item, onRemove, showDate, onPick }: { item: Item; onRemove: (i: Item) => void; showDate?: boolean; onPick?: () => void }) {
   const k = KIND[item.kind];
+  const router = useRouter();
+  const open = onPick ?? (item.link ? () => router.push(item.link!) : undefined);
   return (
     <li className="group flex items-start gap-2 text-xs">
       <span className={cn("mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full", k.dot)} />
-      <button type="button" onClick={onPick} className={cn("min-w-0 flex-1 text-left", onPick && "hover:text-primary")}>
+      <button type="button" onClick={open} className={cn("min-w-0 flex-1 text-left", open && "hover:text-primary")}>
         <span className="block truncate font-medium text-foreground">{item.title}</span>
         <span className="block truncate text-2xs text-muted-foreground">
           {showDate && fromIso(item.date).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " · "}

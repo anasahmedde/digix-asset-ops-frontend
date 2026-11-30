@@ -4,6 +4,7 @@ import {
   Bar,
   BarChart as RechartsBarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,7 +14,8 @@ import {
 import { cn } from "@/lib/utils";
 
 interface BarChartProps {
-  data: { name: string; value: number }[];
+  /** A bar with its own `color` is drawn in it; the rest take `color`. */
+  data: { name: string; value: number; color?: string }[];
   color?: string;
   height?: number;
   className?: string;
@@ -45,7 +47,9 @@ export function BarChart({ data, color = "hsl(168 76% 42%)", height = 200, class
               fontSize: "12px",
             }}
           />
-          <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]} />
+          <Bar dataKey="value" fill={color} radius={[4, 4, 0, 0]}>
+            {data.map((d) => <Cell key={d.name} fill={d.color ?? color} />)}
+          </Bar>
         </RechartsBarChart>
       </ResponsiveContainer>
     </div>

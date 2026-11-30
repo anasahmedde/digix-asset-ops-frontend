@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 
 import { AuthGuard } from "@/components/layout/auth-guard";
+import { BusyBar } from "@/components/layout/busy-bar";
 import { FieldAppNotice } from "@/components/layout/field-app-notice";
 import { Header } from "@/components/layout/header";
 import { IncomingNotices, NotificationsPanel } from "@/components/layout/notifications-panel";
@@ -19,6 +20,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      <BusyBar />
       <Sidebar />
       {/* Mobile backdrop when the drawer is open */}
       {mobileOpen && (

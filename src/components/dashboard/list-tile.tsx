@@ -14,7 +14,7 @@ import { Modal } from "@/components/ui/modal";
  * are rendered by the caller, so the tile and the dialog read the same.
  */
 export function ListTile({
-  title, icon, tone = "default", subtitle, count, rows, preview = 4, empty, footer, action, fill = false, className = "",
+  title, icon, tone = "default", subtitle, count, rows, header, preview = 4, empty, footer, action, fill = false, className = "",
 }: {
   title: string;
   icon?: React.ReactNode;
@@ -25,6 +25,8 @@ export function ListTile({
   count: number;
   /** One node per entry, keyed; the tile shows the first `preview`. */
   rows: React.ReactNode[];
+  /** Column headings over the rows, when the rows are a table. */
+  header?: React.ReactNode;
   preview?: number;
   empty: string;
   /** Shown under the rows, in the tile and the dialog alike. */
@@ -78,7 +80,7 @@ export function ListTile({
             </span>
             {empty}
           </p>
-        ) : shown}
+        ) : <>{header}{shown}</>}
       </div>
 
       {(more > 0 || footer) && (
@@ -94,7 +96,7 @@ export function ListTile({
 
       {open && (
         <Modal open onClose={() => setOpen(false)} title={`${title} (${count})`} size="lg">
-          <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">{rows}</div>
+          <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">{header}{rows}</div>
           {footer && <div className="mt-3 border-t border-border pt-3 text-xs text-muted-foreground">{footer}</div>}
         </Modal>
       )}

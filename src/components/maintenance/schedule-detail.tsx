@@ -1129,7 +1129,7 @@ function VisitCost({ visit: v, canDecide, onSaved }: { visit: Visit; canDecide: 
               <p className="text-foreground">Man-hours</p>
               <p className="text-2xs text-muted-foreground">
                 {v.time_on_site ? `${v.time_on_site.hours} h of work, less pauses` : "No check-in found for this visit"}
-                {v.time_on_site?.reckoned ? " · some of it reckoned" : ""}
+                {v.time_on_site?.reckoned ? " · some of it estimated (no check-out)" : ""}
               </p>
             </div>
             {editable ? (

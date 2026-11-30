@@ -35,21 +35,20 @@ const iconCache = new Map<string, L.DivIcon>();
 
 // One marker per device: an open ticket outranks maintenance, which outranks the
 // lifecycle status — so a device can never render as a healthy dot while broken.
-type DeviceMarkerVariant = "plain" | "issue" | "maint";
+type DeviceMarkerVariant = "plain" | "maint";
 
-const WARN_SVG = `<svg class="map-dot-icon" viewBox="0 0 20 20" fill="white"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/></svg>`;
 const WRENCH_SVG = `<svg class="map-dot-icon" viewBox="0 0 16 16" fill="white"><path d="M14.25 11.75l-5.5-5.5a3.48 3.48 0 00-.88-3.55 3.5 3.5 0 00-4.65-.27L5.75 5l-1.5 1.5-2.53-2.53a3.5 3.5 0 004.63 4.9l5.5 5.5a.5.5 0 00.7 0l1.7-1.72a.5.5 0 000-.7z"/></svg>`;
 
 function getDeviceIcon(status: string, variant: DeviceMarkerVariant = "plain"): L.DivIcon {
   const key = `device-${status}-${variant}`;
   if (iconCache.has(key)) return iconCache.get(key)!;
   const meta = STATUS_META[status] ?? { color: "#94a3b8", pulse: false };
-  const color = variant === "issue" ? "#ef4444" : variant === "maint" ? "#f59e0b" : meta.color;
+  const color = variant === "maint" ? "#f59e0b" : meta.color;
   const pulse = variant !== "plain" || meta.pulse;
   const html =
     variant === "plain"
       ? `<span class="map-dot${pulse ? " map-dot--pulse" : ""}" style="--dot-color:${color}"></span>`
-      : `<span class="map-dot map-dot--pulse${variant === "maint" ? " map-dot--maint" : ""}" style="--dot-color:${color}">${variant === "issue" ? WARN_SVG : WRENCH_SVG}</span>`;
+      : `<span class="map-dot map-dot--pulse${variant === "maint" ? " map-dot--maint" : ""}" style="--dot-color:${color}">${WRENCH_SVG}</span>`;
   const big = variant !== "plain";
   const icon = L.divIcon({ html, className: "map-dot-wrap", iconSize: big ? [26, 26] : [20, 20], iconAnchor: big ? [13, 13] : [10, 10], popupAnchor: [0, -12] });
   iconCache.set(key, icon);
@@ -283,16 +282,16 @@ function hasCoords(d: MapDevice): boolean {
   return !isNaN(parseFloat(d.current_site__latitude)) && !isNaN(parseFloat(d.current_site__longitude));
 }
 
-function DeviceMarker({ device, position, maint = [], issueMode = false }: { device: MapDevice; position?: [number, number]; maint?: MaintenanceSite[]; issueMode?: boolean }) {
+function DeviceMarker({ device, position, maint = [] }: { device: MapDevice; position?: [number, number]; maint?: MaintenanceSite[] }) {
   const [flyTarget, setFlyTarget] = useState<{ lat: number; lng: number } | null>(null);
   const lat = position?.[0] ?? parseFloat(device.current_site__latitude);
   const lng = position?.[1] ?? parseFloat(device.current_site__longitude);
   if (isNaN(lat) || isNaN(lng)) return null;
   const meta = STATUS_META[device.status] ?? { color: "#94a3b8", label: device.status };
   const openTickets = device.open_tickets ?? 0;
-  const hasMaint = maint.length > 0 || device.status === "under_maintenance";
-  const variant: DeviceMarkerVariant =
-    issueMode || openTickets > 0 ? "issue" : hasMaint ? "maint" : "plain";
+  // An open ticket is maintenance too: one marker for both.
+  const hasMaint = maint.length > 0 || device.status === "under_maintenance" || openTickets > 0;
+  const variant: DeviceMarkerVariant = hasMaint ? "maint" : "plain";
 
   return (
     <>
@@ -392,7 +391,7 @@ function MaintenanceMarker({ site }: { site: MaintenanceSite }) {
   );
 }
 
-type ActiveLayer = "devices" | "issues" | "maintenance";
+type ActiveLayer = "devices" | "maintenance";
 
 export default function StatusMap({ devices, totalDevices, maintenanceSites = [], height = "500px", className }: StatusMapProps) {
   const [activeLayer, setActiveLayer] = useState<ActiveLayer>("devices");
@@ -426,10 +425,10 @@ export default function StatusMap({ devices, totalDevices, maintenanceSites = []
     () => Math.max((totalDevices ?? devices.length) - filteredDevices.length, 0),
     [totalDevices, devices.length, filteredDevices.length],
   );
-  // The maintenance layer is the assets whose status is Under Maintenance -
-  // the same count as the dashboard tile - each with its schedules attached.
+  // The maintenance layer: assets Under Maintenance or with an open ticket.
+  // A ticket is raised for maintenance, so the two are one count, not two.
   const maintDevices = useMemo(
-    () => filteredDevices.filter((d) => d.status === "under_maintenance"),
+    () => filteredDevices.filter((d) => d.status === "under_maintenance" || (d.open_tickets ?? 0) > 0),
     [filteredDevices],
   );
   const maintPositions = useMemo(() => spreadPositions(maintDevices), [maintDevices]);
@@ -439,13 +438,7 @@ export default function StatusMap({ devices, totalDevices, maintenanceSites = []
     [maintenanceSites, selectedCountry],
   );
 
-  const issueDevices = useMemo(
-    () => filteredDevices.filter((d) => (d.open_tickets ?? 0) > 0),
-    [filteredDevices],
-  );
-
   const devicePositions = useMemo(() => spreadPositions(filteredDevices), [filteredDevices]);
-  const issuePositions = useMemo(() => spreadPositions(issueDevices), [issueDevices]);
 
   // Wrench precision: a schedule that targets a specific device flags only that
   // device; schedules without a device apply to every device at their site.
@@ -500,9 +493,6 @@ export default function StatusMap({ devices, totalDevices, maintenanceSites = []
         {activeLayer === "devices" && filteredDevices.map((device) => (
           <DeviceMarker key={`device-${device.id}`} device={device} position={devicePositions.get(device.id)} maint={maintFor(device)} />
         ))}
-        {activeLayer === "issues" && issueDevices.map((device) => (
-          <DeviceMarker key={`issue-${device.id}`} device={device} position={issuePositions.get(device.id)} maint={maintFor(device)} issueMode />
-        ))}
         {activeLayer === "maintenance" && maintDevices.map((device) => (
           <DeviceMarker key={`maint-${device.id}`} device={device} position={maintPositions.get(device.id)} maint={maintFor(device)} />
         ))}
@@ -541,20 +531,11 @@ export default function StatusMap({ devices, totalDevices, maintenanceSites = []
             {filteredDevices.length + unplaced}{unplaced ? ` (${filteredDevices.length} on map)` : ""}
           </span>
         </button>
-        <button
-          onClick={() => setActiveLayer("issues")}
-          className={`map-layer-chip ${activeLayer === "issues" ? "map-layer-chip--active-warn" : ""}`}
-          title="Assets with open tickets"
-        >
-          <span className="map-layer-dot" style={{ background: "#ef4444" }} />
-          Issues
-          <span className="map-layer-count">{issueDevices.length}</span>
-        </button>
         {(maintDevices.length > 0 || maintenanceSites.length > 0) && (
           <button
             onClick={() => setActiveLayer("maintenance")}
             className={`map-layer-chip ${activeLayer === "maintenance" ? "map-layer-chip--active-warn" : ""}`}
-            title="Assets whose status is Under Maintenance"
+            title="Assets Under Maintenance or with an open ticket"
           >
             <span className="map-layer-dot" style={{ background: "#f59e0b" }} />
             Maintenance
@@ -588,17 +569,10 @@ export default function StatusMap({ devices, totalDevices, maintenanceSites = []
               </div>
 
               <div className="map-legend-row">
-                <span className="map-legend-marker" style={{ background: "#ef4444" }}>!</span>
-                <div>
-                  <p className="map-legend-title">Issue</p>
-                  <p className="map-legend-desc">Asset has one or more open tickets. Overrides everything else.</p>
-                </div>
-              </div>
-              <div className="map-legend-row">
                 <span className="map-legend-marker" style={{ background: "#f59e0b" }}>🔧</span>
                 <div>
                   <p className="map-legend-title">Maintenance</p>
-                  <p className="map-legend-desc">Active maintenance scheduled for this asset (or its site), or status is Under Maintenance. Shown only when there is no open ticket.</p>
+                  <p className="map-legend-desc">Asset has an open ticket, active maintenance scheduled for it (or its site), or its status is Under Maintenance.</p>
                 </div>
               </div>
               <div className="map-legend-row">

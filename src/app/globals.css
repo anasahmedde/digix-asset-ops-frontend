@@ -1075,6 +1075,16 @@
   animation: slideProgress 5s linear forwards;
 }
 
+/* The busy bar (components/layout/busy-bar.tsx): a segment sweeping across. */
+@keyframes busySweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+.busy-bar { animation: busySweep 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .busy-bar { animation: none; width: 100%; opacity: 0.6; }
+}
+
 @keyframes fadeInUp {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
