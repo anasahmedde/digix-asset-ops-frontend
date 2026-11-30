@@ -1764,6 +1764,7 @@ export default function ProjectsPage() {
           value={total + parked}
           subtitle={parked > 0 ? `${total} ongoing · ${parked} completed, in sales check or on hold` : "ongoing"}
           icon={<ClipboardList className="h-5 w-5" />}
+          variant={tile === "all" ? "highlighted" : "default"}
           onClick={() => setTile((t) => (t === "all" ? "" : "all"))}
         />
         {([
@@ -1780,9 +1781,10 @@ export default function ProjectsPage() {
               label={TILE_TITLES[key]}
               value={n}
               subtitle={key === "completed"
-                ? (salesCheck ? `+${salesCheck} in Sales Check` : "signed off by Sales")
+                ? (salesCheck ? `+${salesCheck} in Sales Check` : "all work done")
                 : total > 0 ? `${((n / total) * 100).toFixed(1)}% of ongoing` : "0%"}
               icon={icon}
+              variant={tile === key ? "highlighted" : "default"}
               onClick={() => setTile((t) => (t === key ? "" : key))}
             />
           );

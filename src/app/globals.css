@@ -769,7 +769,8 @@
   top: 12px;
   left: 12px;
   right: 12px;
-  z-index: 1000;
+  /* Above the basemap switcher in the corner, so an open legend is never under it. */
+  z-index: 1001;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -1073,6 +1074,25 @@
 
 .animate-slideProgress {
   animation: slideProgress 5s linear forwards;
+}
+
+/* On a phone the map is short: the legend scrolls inside it, not past it. */
+@media (max-width: 640px) {
+  .map-legend { max-height: 17rem; }
+}
+
+/* In-Hand Stock (home dashboard): Item · Price · Qty · Total. A narrow tile
+   drops Price, so the item's name keeps its room. */
+.stock-tile { container-type: inline-size; }
+.stock-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 4.5rem 6rem 1rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+@container (max-width: 29rem) {
+  .stock-grid { grid-template-columns: minmax(0, 1fr) 4rem 5rem 1rem; }
+  .stock-price { display: none; }
 }
 
 /* The busy bar (components/layout/busy-bar.tsx): a segment sweeping across. */

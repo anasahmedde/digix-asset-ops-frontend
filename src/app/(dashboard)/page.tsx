@@ -515,11 +515,12 @@ export default function DashboardPage() {
           const totalValue = highValue.reduce((sum, p) => sum + Number(p.unit_cost ?? 0) * p.in_stock_count, 0)
             + watchedItems.reduce((sum, it) => sum + Number(it.total_value ?? 0), 0);
           // Item · Price · Qty · Total, the way a stock sheet reads.
-          const COLS = "grid grid-cols-[minmax(0,1fr)_5.5rem_4.5rem_6rem_1rem] items-center gap-2";
+          const COLS = "stock-grid"; // globals.css: drops Price when the tile is narrow
           const totalQty = highValue.reduce((n, p) => n + p.in_stock_count, 0) + watchedItems.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
           return (
             <ListTile
               fill
+              className="stock-tile"
               title="In-Hand Stock"
               subtitle={`${inStock} asset${inStock === 1 ? "" : "s"} ready to install${rowsAll.length > 0 ? ", plus the components you are watching" : ""}`}
               count={rowsAll.length}
@@ -527,7 +528,7 @@ export default function DashboardPage() {
               empty="No components on the watchlist yet. Pick one from “Watch…” to see its quantity and value here."
               header={rowsAll.length > 0 ? (
                 <div className={`${COLS} px-3 text-2xs font-semibold uppercase tracking-wider text-muted-foreground`}>
-                  <span>Item</span><span className="text-right">Price</span><span className="text-right">Qty</span><span className="text-right">Total</span><span />
+                  <span>Item</span><span className="stock-price text-right">Price</span><span className="text-right">Qty</span><span className="text-right">Total</span><span />
                 </div>
               ) : undefined}
               footer={rowsAll.length > 0 ? (
@@ -560,8 +561,8 @@ export default function DashboardPage() {
               rows={rowsAll.map((r) => (
                 <div key={r.key} className={`${COLS} rounded-lg border border-border/60 px-3 py-1.5 text-xs tabular-nums`}>
                   <span className="truncate font-medium text-foreground" title={r.name}>{r.name}</span>
-                  <span className="text-right text-muted-foreground">{r.unit}</span>
-                  <span className="text-right text-foreground">{r.qty}</span>
+                  <span className="stock-price text-right text-muted-foreground">{r.unit}</span>
+                  <span className="truncate text-right text-foreground">{r.qty}</span>
                   <span className="text-right font-medium text-foreground">{r.amount}</span>
                   {canWatch ? (
                     <button onClick={r.unwatch} title="Stop watching" aria-label={`Stop watching ${r.name}`} className="text-xs text-muted-foreground hover:text-destructive">×</button>
