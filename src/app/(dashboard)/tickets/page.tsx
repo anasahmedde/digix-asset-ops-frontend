@@ -142,9 +142,10 @@ interface UserOption {
 const inputClass =
   "flex h-10 w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors";
 const labelClass = "text-xs font-medium text-muted-foreground";
+// Ten columns: tighter padding below 1536px so the last one is not cut off.
 const thClass =
-  "px-5 py-3.5 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground";
-const tdClass = "px-5 py-3.5";
+  "px-3 2xl:px-5 py-3.5 text-left text-xs font-medium uppercase tracking-wider text-muted-foreground";
+const tdClass = "px-3 2xl:px-5 py-3.5";
 
 const priorityBadge: Record<string, string> = {
   critical: "bg-red-500/10 text-red-600 ring-red-500/20",

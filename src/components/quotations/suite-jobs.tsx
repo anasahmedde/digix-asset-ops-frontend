@@ -182,6 +182,11 @@ export function SuiteJobs({ clients, canEdit, onCreated }: { clients: ClientOpt[
                           <Link href={`/projects?project=${job.linked.project}`} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground hover:bg-muted">
                             {job.linked.project_code || "Project"} <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
+                        ) : assetCount(job) === 0 ? (
+                          // Suite refuses a project with nothing to make assets from.
+                          <span className="inline-block max-w-[13rem] whitespace-normal text-left text-xs text-muted-foreground">
+                            No products in Suite — add them to the quotation in Suite first
+                          </span>
                         ) : (
                           canEdit && (
                             <button onClick={() => setPicked(job)} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white">

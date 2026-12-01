@@ -22,21 +22,13 @@ interface DeviceStatusMap {
   [status: string]: number;
 }
 
-interface TicketStatusMap {
-  open: number;
-  in_progress: number;
-  resolved: number;
-  closed: number;
-  [key: string]: number;
-}
-
 interface OrderStatusMap {
   [status: string]: number;
 }
 
 interface AnalyticsData {
   devices: { total: number; byStatus: DeviceStatusMap };
-  tickets: { total: number; byStatus: TicketStatusMap };
+  tickets: { total: number; byStatus: Record<string, number> };
   schedules: { total: number; overdue: number };
   inventory: { totalItems: number; totalQuantity: number; lowStockCount: number };
   orders: { total: number; byStatus: OrderStatusMap };
@@ -46,7 +38,7 @@ interface AnalyticsData {
 
 const initialData: AnalyticsData = {
   devices: { total: 0, byStatus: {} },
-  tickets: { total: 0, byStatus: { open: 0, in_progress: 0, resolved: 0, closed: 0 } },
+  tickets: { total: 0, byStatus: {} },
   schedules: { total: 0, overdue: 0 },
   inventory: { totalItems: 0, totalQuantity: 0, lowStockCount: 0 },
   orders: { total: 0, byStatus: {} },
@@ -62,7 +54,9 @@ const STATUS_COLORS: Record<string, string> = {
   in_storage: "bg-blue-400",
   deployed: "bg-teal-500",
   open: "bg-blue-500",
+  assigned: "bg-indigo-500",
   in_progress: "bg-amber-500",
+  pending_review: "bg-purple-500",
   resolved: "bg-emerald-500",
   closed: "bg-gray-400",
   draft: "bg-gray-400",
@@ -87,6 +81,14 @@ const ASSET_STATUS_LABEL: Record<string, string> = {
   client_property: "Client Property", decommissioned: "Decommissioned",
 };
 const ASSET_ORDER = Object.keys(ASSET_STATUS_LABEL);
+
+// The ticket statuses in the Tickets screen's order. A ticket is open until it
+// is one of the finished ones, as the Tickets screen counts it.
+const TICKET_ORDER = [
+  "open", "assigned", "in_progress", "on_hold", "blocked", "alignment_pending", "pending_ops_approval",
+  "pending_client_approval", "pending_review", "approved", "rejected", "closed", "cancelled",
+];
+const TICKET_DONE = ["closed", "approved", "rejected", "cancelled"];
 
 function formatLabel(status: string): string {
   return status
@@ -169,19 +171,9 @@ export default function AnalyticsPage() {
       const activeWarranties = wList.filter((w) => String(w.status) === "active").length;
       const expiredWarranties = wList.filter((w) => String(w.status) === "expired").length;
 
-      const ticketStatuses = countByField(tList, "status") as TicketStatusMap;
-
       setData({
         devices: { total: dList.length, byStatus: countByField(dList, "status") },
-        tickets: {
-          total: tList.length,
-          byStatus: {
-            open: ticketStatuses.open || 0,
-            in_progress: ticketStatuses.in_progress || 0,
-            resolved: ticketStatuses.resolved || 0,
-            closed: ticketStatuses.closed || 0,
-          },
-        },
+        tickets: { total: tList.length, byStatus: countByField(tList, "status") },
         schedules: { total: sList.length, overdue: overdueSchedules },
         inventory: { totalItems: iList.length, totalQuantity, lowStockCount },
         orders: { total: oList.length, byStatus: countByField(oList, "status") },
@@ -199,7 +191,9 @@ export default function AnalyticsPage() {
     fetchAll();
   }, [fetchAll]);
 
-  const openTickets = data.tickets.byStatus.open + data.tickets.byStatus.in_progress;
+  const openTickets = Object.entries(data.tickets.byStatus)
+    .filter(([status]) => !TICKET_DONE.includes(status))
+    .reduce((n, [, count]) => n + count, 0);
 
   if (loading) {
     return (
@@ -290,15 +284,21 @@ export default function AnalyticsPage() {
         <div className="bg-card rounded-xl border border-border p-6">
           <h2 className="text-base font-semibold text-foreground mb-4">Ticket Status Breakdown</h2>
           <div className="space-y-3">
-            {Object.entries(data.tickets.byStatus).map(([status, count]) => (
-              <Link key={status} href={`/tickets?status=${status}`} className="-mx-2 flex items-center justify-between rounded-md px-2 py-0.5 transition-colors hover:bg-secondary">
-                <div className="flex items-center gap-2">
-                  <span className={`h-2.5 w-2.5 rounded-full ${getStatusColor(status)}`} />
-                  <span className="text-sm text-foreground">{formatLabel(status)}</span>
-                </div>
-                <span className="text-sm font-semibold text-foreground">{count}</span>
-              </Link>
-            ))}
+            {Object.entries(data.tickets.byStatus).length === 0 ? (
+              <p className="text-sm text-muted-foreground">No ticket data</p>
+            ) : (
+              Object.entries(data.tickets.byStatus)
+                .sort(([a], [b]) => (TICKET_ORDER.indexOf(a) + 1 || 99) - (TICKET_ORDER.indexOf(b) + 1 || 99))
+                .map(([status, count]) => (
+                <Link key={status} href={`/tickets?status=${status}`} className="-mx-2 flex items-center justify-between rounded-md px-2 py-0.5 transition-colors hover:bg-secondary">
+                  <div className="flex items-center gap-2">
+                    <span className={`h-2.5 w-2.5 rounded-full ${getStatusColor(status)}`} />
+                    <span className="text-sm text-foreground">{status === "pending_review" ? "In Review" : formatLabel(status)}</span>
+                  </div>
+                  <span className="text-sm font-semibold text-foreground">{count}</span>
+                </Link>
+              ))
+            )}
           </div>
         </div>
 

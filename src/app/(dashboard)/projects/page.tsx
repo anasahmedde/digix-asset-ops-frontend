@@ -1736,7 +1736,9 @@ export default function ProjectsPage() {
                 if (searchTimer.current) clearTimeout(searchTimer.current);
                 searchTimer.current = setTimeout(() => { fetchAll(); }, 300);
               }}
-              placeholder="Search projects by ID, name, client or site…"
+              placeholder="Search projects…"
+              title="Search by project ID, name, client or site"
+              aria-label="Search projects by ID, name, client or site"
               className="h-10 w-80 rounded-lg border border-border bg-card pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none"
             />
           </div>

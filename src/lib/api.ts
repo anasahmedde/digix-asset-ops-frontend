@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import { clearTokens, getToken, saveTokens } from "./token-store";
+import { getToken, logout, saveTokens } from "./token-store";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "/api";
 
@@ -57,12 +57,10 @@ api.interceptors.response.use(
           originalRequest.headers.Authorization = `Bearer ${data.access}`;
           return api(originalRequest);
         } catch {
-          clearTokens();
-          window.location.href = "/login";
+          logout();
         }
       } else {
-        clearTokens();
-        window.location.href = "/login";
+        logout();
       }
     }
 

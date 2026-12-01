@@ -172,7 +172,7 @@ export default function ProjectsMap({ devices, height = "420px", square = false 
           value={project}
           onChange={(e) => setProject(e.target.value)}
           aria-label="Highlight a project"
-          className="h-9 rounded-lg border border-border bg-card px-3 text-sm text-foreground focus:border-primary/50 focus:outline-none"
+          className="h-9 min-w-0 max-w-full rounded-lg border border-border bg-card px-3 text-sm text-foreground focus:border-primary/50 focus:outline-none"
         >
           <option value="">All projects</option>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
