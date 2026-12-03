@@ -6,6 +6,8 @@
  *  accounts can be open side by side in one browser (incognito windows
  *  share one profile, which is why they are no help for that). */
 
+import { suiteUrl } from "./suite-url";
+
 const KEYS = ["access_token", "refresh_token"] as const;
 type Key = (typeof KEYS)[number];
 
@@ -50,7 +52,7 @@ export function clearTokens() {
  *  still signed in as you. */
 export function logout() {
   clearTokens();
-  const suite = process.env.NEXT_PUBLIC_SUITE_URL;
+  const suite = suiteUrl();
   if (suite) fetch(`${suite}/sso/logout`, { mode: "no-cors", credentials: "include", keepalive: true }).catch(() => {});
   window.location.href = "/login";
 }

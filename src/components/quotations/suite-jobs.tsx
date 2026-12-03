@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/modal";
 import api from "@/lib/api";
 import { getApiError } from "@/lib/api-error";
 import { formatCurrency } from "@/lib/currency";
+import { suiteUrl } from "@/lib/suite-url";
 import { formatDate } from "@/lib/utils";
 
 interface SuiteLine {
@@ -314,8 +315,8 @@ function CreateProjectModal({ job, clients, onClose, onDone }: { job: SuiteJob; 
         </p>
 
         <div className="flex flex-wrap justify-end gap-2">
-          {process.env.NEXT_PUBLIC_SUITE_URL && (
-            <a href={process.env.NEXT_PUBLIC_SUITE_URL} target="_blank" rel="noopener noreferrer" className="mr-auto inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+          {suiteUrl() && (
+            <a href={suiteUrl()} target="_blank" rel="noopener noreferrer" className="mr-auto inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
               <ExternalLink className="h-3.5 w-3.5" /> Open Suite
             </a>
           )}

@@ -18,6 +18,7 @@ import { deadlineMin } from "@/lib/utils";
 import api from "@/lib/api";
 import { getApiError } from "@/lib/api-error";
 import { CURRENCIES } from "@/lib/currency";
+import { suiteUrl as suiteUrlHere } from "@/lib/suite-url";
 import { useUser } from "@/lib/user-context";
 
 type QuotationStatus = "draft" | "sent" | "under_negotiation" | "accepted" | "rejected" | "expired";
@@ -194,7 +195,7 @@ export default function QuotationsPage() {
   // Quotations are made in DIGIX Suite: the Quotations tab lists Suite's
   // Production Go-Ahead jobs, the Suite tab is Suite itself. The list of this
   // app's own quotation records stays only for Finance's links into it.
-  const suiteUrl = process.env.NEXT_PUBLIC_SUITE_URL;
+  const suiteUrl = suiteUrlHere();
   const suitePage = !!suiteUrl && !params.has("quotation") && !params.has("status");
   const [view, setView] = useState<"list" | "suite">(params.get("view") === "suite" ? "suite" : "list");
   // Only people given "Sign in to DIGIX Suite" (Roles & Rights) get the Suite tab.
