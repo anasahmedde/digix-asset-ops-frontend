@@ -37,6 +37,7 @@ interface Device {
   serial_number: string | null;
   device_model: string;
   device_model_name: string | null;
+  source: string;
   source_display: string;
   /** Finished Product, Rented, Sold, Office Display or FOC Sample - set once at registration. */
   held_as?: string;
@@ -112,7 +113,6 @@ interface DeviceDetail extends Device {
   procurement_po_number?: string | null;
   procurement_requested_at?: string | null;
   route_complete?: boolean;
-  source: string;
   /** The lifecycle stage as the API labels it (e.g. In Procurement). */
   status_display?: string;
   allowed_transitions?: string[];
@@ -625,6 +625,10 @@ export default function AssetsPage() {
    * the server at save time, so the form sat empty and the person filled
    * in by hand what they had just said to copy. */
   const [copyOf, setCopyOf] = useState<DeviceDetail | null>(null);
+  // Editing: the other assets of this one's kind that can take the same
+  // components and production route, and the ones ticked to.
+  const [sameKind, setSameKind] = useState<{ id: string; asset_code: string; display_name: string }[]>([]);
+  const [applyTo, setApplyTo] = useState<string[]>([]);
   useEffect(() => {
     if (!copyFrom) { setCopyOf(null); return; }
     let dropped = false;
@@ -632,6 +636,11 @@ export default function AssetsPage() {
       .then(({ data }) => {
         if (dropped) return;
         setCopyOf(data);
+        if (modalMode === "edit") {
+          // This asset keeps what it already says about itself.
+          setFormAssetType((own) => own || (data.asset_type ?? ""));
+          return;
+        }
         // Everything that is required to register one of these follows the
         // asset being copied — the type, how it is made, and the units its
         // size is in. The name is the one thing the person must decide,
@@ -642,9 +651,14 @@ export default function AssetsPage() {
       })
       .catch(() => { if (!dropped) setCopyOf(null); });
     return () => { dropped = true; };
-  }, [copyFrom]);
+  }, [copyFrom, modalMode]);
   // Components and a production route only belong to an asset we build ourselves.
   const buildsInHouse = assetSource === "inhouse";
+  // What the asset being copied has to give, in words; empty when nothing.
+  const copyBrings = copyOf ? [
+    copyOf.components?.length ? `${copyOf.components.length} component${copyOf.components.length === 1 ? "" : "s"}` : "",
+    copyOf.production_steps?.length ? `${copyOf.production_steps.length} production step${copyOf.production_steps.length === 1 ? "" : "s"}` : "",
+  ].filter(Boolean).join(", ") : "";
   const [formAssetType, setFormAssetType] = useState("");
   const [compQty, setCompQty] = useState("1");
   const [stockItems, setStockItems] = useState<StockItemRef[]>([]);
@@ -933,6 +947,13 @@ export default function AssetsPage() {
       setAssignVendorId(data.assigned_vendor ?? "");
       setModalMode("edit");
       loadOptions();
+      setSameKind([]);
+      setApplyTo([]);
+      if (data.source === "inhouse" && !data.is_locked) {
+        api.get(`/assets/devices/${device.id}/same-kind/`)
+          .then((r) => setSameKind(r.data))
+          .catch(() => { /* this asset alone can still be filled */ });
+      }
       // The edit modal only exists in the list render; leaving the detail
       // view mounted would swallow it (Edit appeared to do nothing). Close
       // detail and remember it so we can return after save/cancel.
@@ -1320,7 +1341,9 @@ export default function AssetsPage() {
       // QR/barcode label), and the serial defaults to it.
       source: assetSource,
       held_as: fd.get("held_as") || "stock",
-      ...(modalMode === "create" && copyFrom ? { copy_from: copyFrom } : {}),
+      ...(copyFrom && (modalMode === "create" || assetSource === "inhouse")
+        ? { copy_from: copyFrom, ...(modalMode === "edit" ? { apply_to: applyTo } : {}) }
+        : {}),
       asset_type: formAssetType || null,
       display_name: fd.get("display_name") || "",
       length_in: fd.get("length_in") || null,
@@ -1353,7 +1376,9 @@ export default function AssetsPage() {
       } else if (selected) {
         await api.patch(`/assets/devices/${selected.id}/`, payload);
         deviceId = selected.id;
-        toast.success("Device updated");
+        toast.success(payload.copy_from
+          ? `Saved, with the build of ${copyOf?.asset_code ?? "the existing asset"} added`
+          : "Device updated");
       } else {
         return;
       }
@@ -3293,11 +3318,72 @@ export default function AssetsPage() {
 
       {/* Create/Edit Modal */}
       <Modal open={!!modalMode} onClose={closeModal} title={modalMode === "create" ? "Register New Asset" : "Edit Asset"} size="xl">
-        <form key={copyOf?.id ?? (copyFrom ? "loading" : "blank")} onSubmit={handleSubmit} className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
+        <form key={modalMode === "edit" ? "edit" : copyOf?.id ?? (copyFrom ? "loading" : "blank")} onSubmit={handleSubmit} className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
           {modalMode === "edit" && selected && (
             <div className="space-y-1.5">
               <label className={labelClass}>Asset Code</label>
               <input type="text" value={selected.asset_code} disabled className="flex h-10 w-full rounded-lg border border-border bg-secondary px-3 text-sm font-mono text-primary" />
+            </div>
+          )}
+
+          {modalMode === "edit" && selected && buildsInHouse && (
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <label htmlFor="edit_copy_from" className={labelClass}>Add from existing asset</label>
+              {selected.is_locked ? (
+                <p className="text-xs text-muted-foreground">
+                  Its project is in execution, so its components and production route are fixed.
+                </p>
+              ) : (
+                <>
+                  <select id="edit_copy_from" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} className={inputClass}>
+                    <option value="">Keep as it is</option>
+                    {devices.filter((d) => d.id !== selected.id && d.source === "inhouse").map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.asset_code} · {d.display_name || d.asset_type_name || "Asset"}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-2xs text-muted-foreground">
+                    Adds that asset&apos;s components and production route. Parts or a route an asset already has stay as they are.
+                  </p>
+                  {copyOf && (
+                    <p className={`text-xs ${copyBrings ? "text-foreground" : "text-amber-700 dark:text-amber-500"}`}>
+                      {copyBrings
+                        ? `${copyOf.asset_code}: ${copyBrings}`
+                        : `${copyOf.asset_code} has no components or production route to copy. Choose another asset.`}
+                    </p>
+                  )}
+                  {copyBrings && sameKind.length > 0 && (
+                    <fieldset className="space-y-1 border-t border-border pt-2">
+                      <legend className="sr-only">Apply to other assets of the same kind</legend>
+                      <label className="flex min-h-9 items-center gap-2 text-sm font-medium text-foreground">
+                        <input
+                          type="checkbox"
+                          checked={applyTo.length === sameKind.length}
+                          onChange={(e) => setApplyTo(e.target.checked ? sameKind.map((d) => d.id) : [])}
+                          className="h-4 w-4 accent-primary"
+                        />
+                        {sameKind.length === 1
+                          ? "Apply to the other asset of the same kind"
+                          : `Apply to all ${sameKind.length} other assets of the same kind`}
+                      </label>
+                      <div className="grid max-h-40 gap-x-4 overflow-y-auto pl-6 sm:grid-cols-2">
+                        {sameKind.map((d) => (
+                          <label key={d.id} className="flex min-h-8 min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                            <input
+                              type="checkbox"
+                              checked={applyTo.includes(d.id)}
+                              onChange={(e) => setApplyTo((on) => e.target.checked ? [...on, d.id] : on.filter((id) => id !== d.id))}
+                              className="h-4 w-4 shrink-0 accent-primary"
+                            />
+                            <span className="truncate"><span className="font-mono">{d.asset_code}</span> · {d.display_name || "Asset"}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+                </>
+              )}
             </div>
           )}
 
@@ -3311,7 +3397,7 @@ export default function AssetsPage() {
                 </p>
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="copy_from" className={labelClass}>Start from an existing asset</label>
+                <label htmlFor="copy_from" className={labelClass}>Add from existing asset</label>
                 <select id="copy_from" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} className={inputClass}>
                   <option value="">Blank — fill everything in</option>
                   {devices.map((d) => (
@@ -3363,7 +3449,7 @@ export default function AssetsPage() {
           </div>
 
 
-          <div className="grid gap-4 sm:grid-cols-4">
+          <div key={copyOf?.id} className="grid gap-4 sm:grid-cols-4">
             <div className="space-y-1.5">
               <label htmlFor="dimension_unit" className={labelClass}>Measured in</label>
               <select
