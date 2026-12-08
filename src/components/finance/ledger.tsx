@@ -25,6 +25,10 @@ export interface LedgerPayment {
 
 /** One purchase order (payable) or approved client invoice (receivable). */
 export interface LedgerRow {
+  /** Receivable: the part of an approved quotation no approved invoice bills yet (no invoice, so no receipt). */
+  not_invoiced?: boolean;
+  /** Payable: a purchase order (goods) or a work order (a vendor's services). */
+  kind?: "purchase_order" | "work_order";
   id: string;
   number: string;
   party: string;
@@ -357,7 +361,7 @@ export function LedgerTable({
                       </td>
                       <td className={td}>
                         {payable ? (
-                          <Link href={`/procurement?po=${r.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{r.number}</Link>
+                          <Link href={r.kind === "work_order" ? `/work-orders?wo=${r.id}` : `/procurement?po=${r.id}`} className="font-mono text-xs font-semibold text-primary hover:underline">{r.number}</Link>
                         ) : (
                           <span className="font-mono text-xs font-semibold text-foreground">{r.number}</span>
                         )}
@@ -398,7 +402,7 @@ export function LedgerTable({
                       <td className={td}>
                         <span className="inline-flex items-center gap-1">
                           {r.due_date ? formatDate(r.due_date) : "—"}
-                          {canSetDue && (
+                          {canSetDue && r.kind !== "work_order" && (
                             <button onClick={() => setDueFor(r)} aria-label={`Set the due date of ${r.number}`}
                               className="rounded p-0.5 text-muted-foreground hover:text-primary"><Pencil className="h-3 w-3" /></button>
                           )}
@@ -416,7 +420,7 @@ export function LedgerTable({
                                 <FileText className="h-3.5 w-3.5" /> Invoice
                               </button>
                             )}
-                            {r.balance > 0 && (
+                            {r.balance > 0 && !r.not_invoiced && (
                               <button onClick={() => setPaying(r)}
                                 className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-foreground hover:border-primary/40 hover:text-primary">
                                 <Plus className="h-3.5 w-3.5" /> {payable ? "Pay" : "Receive"}
@@ -553,7 +557,7 @@ function SupplierInvoiceModal({ row, onClose, onSaved }: { row: LedgerRow; onClo
     setSaving(true);
     try {
       await api.post("/finance/invoices/", {
-        purchase_order: row.id, reference: fd.get("reference"), amount, discount_amount: discount || "0", tax_amount: tax || "0",
+        [row.kind === "work_order" ? "work_order" : "purchase_order"]: row.id, reference: fd.get("reference"), amount, discount_amount: discount || "0", tax_amount: tax || "0",
         issue_date: issue, due_date: due, notes: fd.get("notes"),
       });
       toast.success(`Supplier invoice entered against ${row.number}`);
@@ -703,7 +707,7 @@ function PaymentModal({ side, row, onClose, onSaved }: { side: "payable" | "rece
     setSaving(true);
     try {
       await api.post("/finance/payments/", {
-        [side === "payable" ? "purchase_order" : "invoice"]: row.id,
+        [side === "payable" ? (row.kind === "work_order" ? "work_order" : "purchase_order") : "invoice"]: row.id,
         kind,
         amount: fd.get("amount"),
         payment_date: fd.get("payment_date"),

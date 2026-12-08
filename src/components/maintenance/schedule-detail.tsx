@@ -1009,7 +1009,7 @@ export function ScheduleDetail({
                                   {p.description}
                                 </p>
                                 <p className="text-2xs text-muted-foreground">
-                                  {p.quantity} · PKR {Number(p.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {p.quantity}{p.amount == null ? "" : ` · PKR ${Number(p.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                                   {p.shop ? ` · ${p.shop}` : ""} · {p.bought_by_name ?? "—"}, {formatDateTime(p.created_at)}
                                 </p>
                               </div>

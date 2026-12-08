@@ -3,8 +3,10 @@
 import { AlertCircle, Bell, Check, CheckCheck, ChevronRight, Pin, Ticket, Wrench, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { Fragment, useEffect, useState } from "react";
 
+import { Modal } from "@/components/ui/modal";
+import api from "@/lib/api";
 import { getNotificationRoute, useNotifications, type Notification } from "@/lib/notification-context";
 import { formatDateTime } from "@/lib/utils";
 
@@ -235,13 +237,76 @@ function IncomingCard({ notif }: { notif: Notification }) {
   );
 }
 
-/** A notification as it arrives: a card from the top right. */
+/** Raised just now: a new ticket opens as a small window with its contents, not as a card (8-Dec-2026). */
+const isNewTicket = (n: Notification) => !!n.ticket && n.data?.new_ticket === true;
+
+interface TicketBrief {
+  ticket_number: string; title: string; description: string; priority: string; status: string; category: string;
+  device_code: string | null; site_name: string | null; reported_by_name: string | null; assigned_to_name: string | null;
+  issue_type_name: string | null; due_date: string | null; created_at: string;
+}
+const titleCase = (v?: unknown) => String(v ?? "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+function TicketPopup({ notif }: { notif: Notification }) {
+  const { dismissIncoming, markRead } = useNotifications();
+  const [ticket, setTicket] = useState<TicketBrief | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setTicket(null);
+    api.get(`/tickets/${notif.ticket}/`).then((r) => { if (live) setTicket(r.data); }).catch(() => {});
+    return () => { live = false; };
+  }, [notif.ticket]);
+  const d = notif.data ?? {};
+  // What the notification carries stands in until (or unless) the ticket itself loads.
+  const rows: [string, string | null | undefined][] = [
+    ["Priority", titleCase(ticket?.priority ?? d.priority)],
+    ["Category", titleCase(ticket?.category ?? d.category)],
+    ["Issue", ticket?.issue_type_name],
+    ["Asset", ticket?.device_code],
+    ["Site", ticket?.site_name],
+    ["Raised by", ticket?.reported_by_name],
+    ["Assigned to", ticket?.assigned_to_name],
+    ["Due", ticket?.due_date ? formatDateTime(ticket.due_date) : null],
+    ["Raised", formatDateTime(ticket?.created_at ?? notif.created_at)],
+  ];
+  return (
+    <Modal open onClose={() => dismissIncoming(notif.id)} size="sm"
+      title={ticket ? `New ticket ${ticket.ticket_number}` : notif.title}>
+      <div className="space-y-3 text-sm">
+        <p className="font-semibold text-foreground">{ticket?.title ?? String(d.ticket_title ?? notif.message ?? "")}</p>
+        {ticket?.description && <p className="whitespace-pre-line text-muted-foreground">{ticket.description}</p>}
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+          {rows.filter(([, v]) => v).map(([k, v]) => (
+            <Fragment key={k}><dt className="text-muted-foreground">{k}</dt><dd className="text-foreground">{v}</dd></Fragment>
+          ))}
+        </dl>
+        {/* The window's own × closes it and leaves the notification unread. */}
+        <div className="flex justify-end gap-2 pt-1">
+          <button disabled={busy} onClick={async () => { setBusy(true); await markRead(notif.id); dismissIncoming(notif.id); }}
+            className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground disabled:opacity-60">
+            <Check className="h-3.5 w-3.5" /> Mark read
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** A notification as it arrives: a card from the top right (a new ticket: a small window instead). */
 export function IncomingNotices() {
   const { incoming } = useNotifications();
   if (incoming.length === 0) return null;
+  const ticket = incoming.find(isNewTicket);
+  const cards = incoming.filter((n) => !isNewTicket(n));
   return (
-    <div aria-live="polite" className="pointer-events-none fixed right-3 top-3 z-[70] flex w-[calc(100vw-1.5rem)] max-w-[380px] flex-col gap-2">
-      {incoming.map((n) => <IncomingCard key={n.id} notif={n} />)}
-    </div>
+    <>
+      {ticket && <TicketPopup key={ticket.id} notif={ticket} />}
+      {cards.length > 0 && (
+        <div aria-live="polite" className="pointer-events-none fixed right-3 top-3 z-[70] flex w-[calc(100vw-1.5rem)] max-w-[380px] flex-col gap-2">
+          {cards.map((n) => <IncomingCard key={n.id} notif={n} />)}
+        </div>
+      )}
+    </>
   );
 }

@@ -8,7 +8,7 @@ import api from "@/lib/api";
 import { getApiError } from "@/lib/api-error";
 import { formatDateTime } from "@/lib/utils";
 import {
-  CostGroup, CostRow, HoursBasis, moneyInput, pkr, useCrewLabour, type WorkTimes,
+  CostGroup, CostRow, HoursBasis, moneyInput, pkr, PurchaseRows, useCrewLabour, type WorkTimes,
 } from "@/components/maintenance/corrective-visit";
 
 /** An installation as a job of work: the same times and costs a maintenance visit keeps. */
@@ -190,6 +190,12 @@ export function InstallationCost({ inst, onChanged }: { inst: InstallationWorkRo
         {recorded && !again ? (
           ([["purchase", "Paid by the technician", Receipt], ["labour", "Man-hours", Clock], ["manual", "Other costs", Plus]] as const).map(([src, title, Icon]) => {
             const rows = (inst.cost_lines ?? []).filter((l) => l.source === src);
+            if (src === "purchase" && purchases.length > 0) return (
+              <CostGroup key={src} icon={<Icon className="h-4 w-4" />} title={title}
+                total={rows.reduce((n, l) => n + Number(l.amount || 0), 0)}>
+                <PurchaseRows purchases={purchases} />
+              </CostGroup>
+            );
             return rows.length === 0 ? null : (
               <CostGroup key={src} icon={<Icon className="h-4 w-4" />} title={title}
                 total={rows.reduce((n, l) => n + Number(l.amount || 0), 0)}>
@@ -204,35 +210,7 @@ export function InstallationCost({ inst, onChanged }: { inst: InstallationWorkRo
         ) : (
           <>
             <CostGroup icon={<Receipt className="h-4 w-4" />} title="Paid by the technician" note="Recorded in the field app" total={paid}>
-              {purchases.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Nothing recorded.</p>
-              ) : purchases.map((p) => (
-                <div key={p.id} className="flex items-center gap-3 py-1.5">
-                  {p.photo ? (
-                    <a href={p.photo} target="_blank" rel="noreferrer" className="h-9 w-9 shrink-0 overflow-hidden rounded-md bg-secondary">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p.photo} alt={p.description} className="h-full w-full object-cover" />
-                    </a>
-                  ) : (
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
-                      <Receipt className="h-4 w-4" />
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-foreground">
-                      {p.kind !== "part" && <span className="text-muted-foreground">{p.kind_display}: </span>}
-                      {p.description}
-                    </p>
-                    <p className="truncate text-2xs text-muted-foreground">
-                      {p.bought_by_name ?? "—"} · {formatDateTime(p.created_at)}
-                      {p.receipt ? (
-                        <> · <a href={p.receipt} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">Receipt</a></>
-                      ) : " · No receipt"}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">{p.amount == null ? "—" : pkr(Number(p.amount))}</span>
-                </div>
-              ))}
+              <PurchaseRows purchases={purchases} />
             </CostGroup>
 
             <CostGroup icon={<Clock className="h-4 w-4" />} title="Man-hours"

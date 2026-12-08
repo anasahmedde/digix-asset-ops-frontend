@@ -14,6 +14,25 @@ import { aboutProject, useReloadOnNotice } from "@/lib/notification-context";
 import { Modal } from "@/components/ui/modal";
 import { useUser } from "@/lib/user-context";
 
+interface OverPlan {
+  planned_unit: string; actual_unit: string; planned_total: string; actual_total: string;
+  over_pct: number | null; po_number: string;
+}
+
+/** Planned against actual, for a line bought above plan with Execution's agreement. */
+function OverPlanNote({ over, unit }: { over: OverPlan; unit?: string }) {
+  const n = (v: string) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const each = Number(over.planned_total) !== Number(over.planned_unit);
+  return (
+    <span className="mt-1 block text-2xs font-normal text-amber-700 dark:text-amber-300">
+      Planned PKR {n(over.planned_total)} · Actual PKR {n(over.actual_total)}
+      {over.over_pct != null && ` (+${over.over_pct}%)`}
+      {each && <span className="text-muted-foreground"> · {n(over.planned_unit)} → {n(over.actual_unit)} per {unit || "unit"}</span>}
+      <span className="text-muted-foreground"> · approved on {over.po_number}</span>
+    </span>
+  );
+}
+
 interface RequirementRow {
   id: string;
   name: string;
@@ -41,6 +60,8 @@ interface RequirementRow {
   procure_requests?: string[];
   /** An increase asked for but not yet granted. */
   pending_increase: number | null;
+  /** Bought above what was planned, and agreed in Execution: both figures (only for those who see project costs). */
+  price_over_plan?: OverPlan | null;
   increase_reason: string;
   increase_notes: string;
   increase_requested_by_name: string | null;
@@ -95,6 +116,7 @@ interface AssetGroup {
   source: string;
   source_display?: string;
   purchase_price?: string | null;
+  price_over_plan?: OverPlan | null;
   supply_vendor_name?: string | null;
   procurement_requested_at?: string | null;
   po_number?: string | null;
@@ -544,6 +566,7 @@ export function ProjectRequirements({ projectId }: { projectId: string }) {
                       Bought whole on a purchase order — no components or production route of its own.
                       {asset.supply_vendor_name ? ` Vendor: ${asset.supply_vendor_name}.` : ""}
                     </p>
+                    {asset.price_over_plan && <OverPlanNote over={asset.price_over_plan} unit="asset" />}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {asset.status !== "procured" ? (
@@ -630,6 +653,7 @@ export function ProjectRequirements({ projectId }: { projectId: string }) {
                                   {row.source_label}
                                 </span>
                               )}
+                              {row.price_over_plan && <OverPlanNote over={row.price_over_plan} unit={row.unit} />}
                             </td>
                             <td className={`${tdClass} text-foreground`}><Qty value={row.quantity} unit={row.unit} /></td>
                             <td className={`${tdClass} text-muted-foreground`}><Qty value={row.issued_quantity} unit={row.unit} /></td>

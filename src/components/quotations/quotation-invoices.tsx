@@ -25,6 +25,8 @@ export interface QuotationBilling {
   po_left?: number | null;
   /** The value already includes GST (a Suite quotation): no tax goes on top. */
   tax_included?: boolean;
+  /** False for a Suite job Sales has not closed yet: only advances (less than what is left) may be raised. */
+  final_open?: boolean;
 }
 
 interface QuoteInvoice {
@@ -286,7 +288,7 @@ export function QuotationInvoices({
           !open ? (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <span className="mr-1 text-xs font-medium text-foreground">Generate invoice:</span>
-              {PRESETS.map((p) => (
+              {PRESETS.filter((p) => p.share != null || billing.final_open !== false).map((p) => (
                 <button key={p.label} onClick={() => preset(p.label, p.share)}
                   className="rounded-full bg-secondary px-2.5 py-1 text-2xs font-medium text-foreground transition-colors hover:bg-primary/10 hover:text-primary">
                   + {p.share == null ? "Final (the rest)" : `${p.label} ${p.share}%`}
@@ -296,6 +298,11 @@ export function QuotationInvoices({
                 className="inline-flex items-center gap-1 px-1 text-2xs font-medium text-muted-foreground hover:text-primary">
                 <Plus className="h-3 w-3" /> Any amount
               </button>
+              {billing.final_open === false && (
+                <span className="basis-full text-2xs text-muted-foreground">
+                  The final invoice opens once Sales closes this job in Suite. Advances (less than {fmt(billing.to_invoice)}) can be raised now.
+                </span>
+              )}
             </div>
           ) : (
             <form onSubmit={generate} className="space-y-3 rounded-lg bg-secondary/50 p-3">

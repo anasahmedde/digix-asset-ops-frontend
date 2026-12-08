@@ -153,7 +153,7 @@ export default function FinancePage() {
             <div key={cur} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
               <span className="text-muted-foreground">
                 <span className="font-semibold tabular-nums text-foreground">{money(u.amount, cur)}</span> (incl. GST) of {u.quotations} accepted
-                {u.quotations === 1 ? " quotation is" : " quotations is"} not invoiced yet. It becomes a receivable once invoiced and approved.
+                {u.quotations === 1 ? " quotation is" : " quotations is"} not invoiced yet. It is already counted in the receivables below, at the quotation&apos;s full value.
               </span>
               <Link href="/quotations?status=accepted" className="text-xs font-semibold text-primary hover:underline">Generate invoices from quotations</Link>
             </div>
