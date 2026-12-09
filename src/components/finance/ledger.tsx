@@ -99,6 +99,8 @@ export interface AgingBucket { key: string; label: string; amount: number }
 export interface Totals {
   total: number; discount?: number; paid: number; balance: number; overdue: number;
   open: number; overdue_count: number; aging: AgingBucket[];
+  /** Of `open`: work orders (payables) and approved quotations not invoiced yet (receivables). */
+  open_work_orders?: number; open_not_invoiced?: number;
 }
 export type ByCurrency = Record<string, Totals>;
 

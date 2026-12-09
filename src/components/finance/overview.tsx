@@ -25,6 +25,11 @@ export function FinancialOverview({ data, onOpen }: { data: Overview; onOpen: (t
   const pay = data.payable.PKR;
   const rec = data.receivable.PKR;
   const net = data.net_worth.PKR ?? 0;
+  const n = (k: number, word: string) => `${k} ${word}${k === 1 ? "" : "s"}`;
+  const wo = pay?.open_work_orders ?? 0;
+  const po = (pay?.open ?? 0) - wo;
+  const quoted = rec?.open_not_invoiced ?? 0;
+  const invoiced = (rec?.open ?? 0) - quoted;
 
   return (
     <div className="space-y-6">
@@ -33,7 +38,7 @@ export function FinancialOverview({ data, onOpen }: { data: Overview; onOpen: (t
           label="Total payables" icon={<ArrowUpRight className="h-4 w-4" />} tone="text-red-600 dark:text-red-400 bg-red-500/10"
           value={money(pay?.balance ?? 0)} onClick={() => onOpen("payable")}
           lines={[
-            `${pay?.open ?? 0} purchase orders with a balance`,
+            `${n(po, "purchase order")}${wo ? ` and ${n(wo, "work order")}` : ""} with a balance`,
             pay?.overdue ? `${money(pay.overdue)} overdue` : "Nothing overdue",
           ]}
           urgent={!!pay?.overdue}
@@ -43,7 +48,9 @@ export function FinancialOverview({ data, onOpen }: { data: Overview; onOpen: (t
           label="Total receivables" icon={<ArrowDownLeft className="h-4 w-4" />} tone="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
           value={money(rec?.balance ?? 0)} onClick={() => onOpen("receivable")}
           lines={[
-            `${rec?.open ?? 0} approved invoices with a balance`,
+            quoted
+              ? `${n(invoiced, "open invoice")} and ${n(quoted, "approved quotation")} not invoiced yet`
+              : `${n(invoiced, "approved invoice")} with a balance`,
             rec?.overdue ? `${money(rec.overdue)} overdue` : "Nothing overdue",
           ]}
           urgent={!!rec?.overdue}
