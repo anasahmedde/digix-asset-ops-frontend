@@ -142,8 +142,8 @@ export function PriceApprovals({
                 <tr className="border-b border-border bg-secondary/50 text-left text-xs uppercase tracking-wider text-muted-foreground">
                   <SortTh sort={sort} k="description" className="px-4 py-3 font-medium">Line</SortTh>
                   <SortTh sort={sort} k="order_number" className="px-4 py-3 font-medium">Order</SortTh>
-                  <SortTh sort={sort} k="reference_unit_price" className="px-4 py-3 text-right font-medium">Planned</SortTh>
-                  <SortTh sort={sort} k="unit_price" className="px-4 py-3 text-right font-medium">Quoted</SortTh>
+                  <SortTh sort={sort} k="reference_unit_price" className="px-4 py-3 text-right font-medium">Cost Price</SortTh>
+                  <SortTh sort={sort} k="unit_price" className="px-4 py-3 text-right font-medium">Actual Price</SortTh>
                   <SortTh sort={sort} k="variance_reason" className="px-4 py-3 font-medium">Why</SortTh>
                   <th className="px-4 py-3" />
                 </tr>
@@ -225,7 +225,7 @@ export function PriceApprovals({
                   <span className="font-medium text-foreground">{deciding.row.description}</span> goes
                   on {deciding.row.order_number ?? deciding.row.po_number} at{" "}
                   {money(deciding.row.unit_price)} instead of the{" "}
-                  {money(deciding.row.reference_unit_price)} planned. The order can then go up for
+                  {money(deciding.row.reference_unit_price)} cost price. The order can then go up for
                   signature.
                 </>
               ) : (

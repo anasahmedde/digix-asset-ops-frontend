@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Eye,
   FileSpreadsheet,
+  Pause,
   Pencil,
   Plus,
   Search,
@@ -70,6 +71,15 @@ const PHASES = [
   { value: "installation", label: "Installation", tracks: "The installation checklist worked through on site" },
   { value: "handover", label: "Completed", tracks: "Assets accepted by the client and running" },
 ];
+// What each phase card's colour means.
+const PHASE_TONES: Record<string, { card: string; text: string; bar: string; label?: string }> = {
+  done: { card: "border-emerald-500/40 bg-emerald-500/5", text: "text-emerald-700 dark:text-emerald-400", bar: "bg-emerald-500" },
+  progress: { card: "border-blue-500/50 bg-blue-500/5", text: "text-blue-700 dark:text-blue-300", bar: "bg-blue-500", label: "In progress" },
+  risk: { card: "border-amber-500/60 bg-amber-500/10", text: "text-amber-700 dark:text-amber-300", bar: "bg-amber-500", label: "At risk" },
+  delayed: { card: "border-red-500/50 bg-red-500/5", text: "text-red-700 dark:text-red-300", bar: "bg-red-500", label: "Delayed" },
+  hold: { card: "border-slate-400/60 bg-slate-500/10", text: "text-slate-600 dark:text-slate-300", bar: "bg-slate-400", label: "On hold" },
+  todo: { card: "border-border bg-secondary/40", text: "text-muted-foreground", bar: "bg-muted-foreground/30" },
+};
 const OFF_RAMP_PHASES = [
   { value: "on_hold", label: "On Hold" },
   { value: "lost", label: "Order Lost" },
@@ -1060,40 +1070,36 @@ export default function ProjectsPage() {
               // the first one that is not. Both read off the bars, so the card
               // and the figure beside it can never disagree.
               const isDone = pct >= 100;
-              const isCurrent = ph.value === d.phase && !isDone;
+              // On hold, the project waits in the phase it will go back to.
+              const onHold = d.phase === "on_hold" || d.status === "on_hold";
+              const isCurrent = ph.value === (d.phase === "on_hold" ? d.resume_phase : d.phase) && !isDone;
+              // The card's colour says how that part of the project is doing
+              // (client change request, Dec 2026): the project's own status
+              // colours the phase it is in.
+              const tone = isDone ? "done"
+                : isCurrent && onHold ? "hold"
+                : isCurrent && d.status === "delayed" ? "delayed"
+                : isCurrent && d.status === "at_risk" ? "risk"
+                : isCurrent || pct > 0 ? "progress"
+                : "todo";
+              const t = PHASE_TONES[tone];
               return (
-                <div
-                  key={ph.value}
-                  title={ph.tracks}
-                  className={`rounded-xl border p-3 text-left ${
-                    isDone
-                      ? "border-emerald-500/40 bg-emerald-500/5"
-                      : isCurrent
-                        ? "border-primary bg-primary/5"
-                        : "border-border bg-card"
-                  }`}
-                >
+                <div key={ph.value} title={ph.tracks} className={`rounded-xl border p-3 text-left ${t.card}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                      isDone ? "text-emerald-700" : isCurrent ? "text-primary" : "text-foreground"
-                    }`}>
-                      {isDone && <Check className="h-3 w-3" />}
+                    <span className={`inline-flex items-center gap-1 text-xs font-semibold ${t.text}`}>
+                      {tone === "done" && <Check className="h-3 w-3" />}
+                      {tone === "hold" && <Pause className="h-3 w-3" />}
                       {ph.label}
                     </span>
-                    <span className={`text-2xs font-medium ${isDone ? "text-emerald-600" : "text-muted-foreground"}`}>
+                    <span className={`text-2xs font-medium ${tone === "done" ? t.text : "text-muted-foreground"}`}>
                       {isDone ? "Completed" : `${pct}%`}
                     </span>
                   </div>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className={`h-full rounded-full transition-all ${isDone ? "bg-emerald-500" : "bg-primary"}`}
-                      style={{ width: `${pct}%` }}
-                    />
+                    <div className={`h-full rounded-full transition-all ${t.bar}`} style={{ width: `${pct}%` }} />
                   </div>
                   <p className="mt-1.5 text-2xs text-muted-foreground">{bar?.note ?? ph.tracks}</p>
-                  {isCurrent && (
-                    <p className="mt-1 text-2xs font-medium text-primary">In progress</p>
-                  )}
+                  {t.label && isCurrent && <p className={`mt-1 text-2xs font-medium ${t.text}`}>{t.label}</p>}
                 </div>
               );
             })}
@@ -1130,6 +1136,9 @@ export default function ProjectsPage() {
             <p className="text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
               Location{(d.site_names ?? []).length > 1 ? ` · ${(d.site_names ?? []).length} sites` : ""}
             </p>
+            {/* A project made from a Suite Go-Ahead carries the quotation's
+                location, kept current from Suite: nobody types it again. */}
+            {d.location && <p className="text-sm font-medium text-foreground">{d.location}</p>}
             {(d.site_names ?? []).length > 0 ? (
               <ul className="mt-0.5 space-y-0.5">
                 {(d.site_names ?? []).map((n) => (
@@ -1139,7 +1148,7 @@ export default function ProjectsPage() {
                   </li>
                 ))}
               </ul>
-            ) : (
+            ) : !d.location && (
               <p className="text-sm font-medium text-amber-600">No site on this project yet</p>
             )}
           </div>

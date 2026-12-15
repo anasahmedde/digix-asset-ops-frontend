@@ -25,7 +25,7 @@ function OverPlanNote({ over, unit }: { over: OverPlan; unit?: string }) {
   const each = Number(over.planned_total) !== Number(over.planned_unit);
   return (
     <span className="mt-1 block text-2xs font-normal text-amber-700 dark:text-amber-300">
-      Planned PKR {n(over.planned_total)} · Actual PKR {n(over.actual_total)}
+      Cost Price PKR {n(over.planned_total)} · Actual Price PKR {n(over.actual_total)}
       {over.over_pct != null && ` (+${over.over_pct}%)`}
       {each && <span className="text-muted-foreground"> · {n(over.planned_unit)} → {n(over.actual_unit)} per {unit || "unit"}</span>}
       <span className="text-muted-foreground"> · approved on {over.po_number}</span>

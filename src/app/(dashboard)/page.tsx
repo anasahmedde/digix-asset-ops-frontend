@@ -144,16 +144,19 @@ export default function DashboardPage() {
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const firstName = user?.first_name || user?.full_name?.split(" ")[0] || user?.username || "";
   const canWatch = canWrite("inventory");
-  const [highValue, setHighValue] = useState<{ id: string; name: string; type_code: string; in_stock_count: number; unit_cost: string | null }[]>([]);
-  const [watchedItems, setWatchedItems] = useState<{ id: string; sku: string; material_name: string | null; quantity: number; unit: string | null; unit_cost: string | null; total_value: number | null }[]>([]);
+  // Quantity and value come only for senior roles: the server leaves them out
+  // for everyone else (`figures: false`), so the tile then lists names only.
+  const [stock, setStock] = useState<{
+    figures: boolean;
+    rows: { kind: "product" | "item"; id: string; name: string; unit: string | null; qty: number | null; unit_cost: string | null; value: string | number | null }[];
+    total_qty: number | null;
+    total_value: string | number | null;
+  }>({ figures: false, rows: [], total_qty: null, total_value: null });
   const [watchOptions, setWatchOptions] = useState<{ products: { id: string; name: string; type_code: string; is_high_value: boolean }[]; items: { id: string; sku: string; material_name: string | null; watch_on_dashboard: boolean }[] }>({ products: [], items: [] });
 
   const loadWatched = useCallback(() => {
-    api.get("/inventory/products/", { params: { is_high_value: true, page_size: 100 } })
-      .then((r) => setHighValue(r.data.results ?? r.data))
-      .catch(() => {});
-    api.get("/inventory/items/", { params: { watch_on_dashboard: true, page_size: 100 } })
-      .then((r) => setWatchedItems(r.data.results ?? r.data))
+    api.get("/inventory/items/in-hand-stock/")
+      .then((r) => setStock(r.data))
       .catch(() => {});
   }, []);
 
@@ -434,10 +437,10 @@ export default function DashboardPage() {
           board used to stretch the row and leave the summaries hanging in
           empty space; the board scrolls inside its own cap instead. */}
       <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-[1fr_1fr_1.4fr] [&>*]:min-w-0">
-        {/* Project Summary */}
+        {/* Projects Summary */}
         <div className="rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-foreground">Project Summary</h3>
+            <h3 className="text-sm font-semibold text-foreground">Projects Summary</h3>
             <Link href="/projects" className="text-2xs font-medium text-primary hover:underline">View All</Link>
           </div>
           <div className="mb-3 flex items-end justify-between rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
@@ -465,10 +468,10 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Ticket Summary */}
+        {/* Tickets Summary */}
         <div className="rounded-xl border border-border bg-card p-5">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-foreground">Ticket Summary</h3>
+            <h3 className="text-sm font-semibold text-foreground">Tickets Summary</h3>
             <Link href="/tickets" className="text-2xs font-medium text-primary hover:underline">View All</Link>
           </div>
           <div className="mb-3 flex items-end justify-between rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
@@ -494,29 +497,18 @@ export default function DashboardPage() {
         {/* In-hand stock: the components the user has chosen to watch,
             with what they are worth on the shelf. */}
         {(() => {
-          // Highest value in hand first, unique and generic together; what
-          // has no price yet sits at the bottom.
-          const rowsAll = [
-            ...highValue.map((p) => ({
-              key: `p-${p.id}`, name: p.name, qty: <Qty value={p.in_stock_count} unit="piece" />,
-              unit: p.unit_cost ? Number(p.unit_cost).toLocaleString() : "—",
-              value: p.unit_cost ? Number(p.unit_cost) * p.in_stock_count : null,
-              unwatch: () => setWatch("product", p.id, false),
-            })),
-            ...watchedItems.map((it) => ({
-              key: `i-${it.id}`, name: it.material_name ?? it.sku, qty: <Qty value={it.quantity} unit={it.unit} />,
-              unit: it.unit_cost ? Number(it.unit_cost).toLocaleString() : "—",
-              value: it.total_value != null ? Number(it.total_value) : null,
-              unwatch: () => setWatch("item", it.id, false),
-            })),
-          ]
-            .sort((a, b) => (b.value ?? -1) - (a.value ?? -1))
-            .map((r) => ({ ...r, amount: r.value != null ? r.value.toLocaleString() : "—" }));
-          const totalValue = highValue.reduce((sum, p) => sum + Number(p.unit_cost ?? 0) * p.in_stock_count, 0)
-            + watchedItems.reduce((sum, it) => sum + Number(it.total_value ?? 0), 0);
-          // Item · Price · Qty · Total, the way a stock sheet reads.
-          const COLS = "stock-grid"; // globals.css: drops Price when the tile is narrow
-          const totalQty = highValue.reduce((n, p) => n + p.in_stock_count, 0) + watchedItems.reduce((n, it) => n + Number(it.quantity ?? 0), 0);
+          // The server sends them in order: highest value first for senior
+          // roles, by name for everyone else.
+          const figures = stock.figures;
+          const rowsAll = stock.rows.map((r) => ({
+            key: `${r.kind}-${r.id}`, name: r.name,
+            qty: r.qty != null ? <Qty value={r.qty} unit={r.unit ?? undefined} /> : null,
+            unit: r.unit_cost != null ? Number(r.unit_cost).toLocaleString() : "—",
+            amount: r.value != null ? Number(r.value).toLocaleString() : "—",
+            unwatch: () => setWatch(r.kind, r.id, false),
+          }));
+          // Item · Price · Qty · Total, the way a stock sheet reads; Item alone without figures.
+          const COLS = figures ? "stock-grid" : "stock-grid-names"; // globals.css: drops Price when the tile is narrow
           return (
             <ListTile
               fill
@@ -525,15 +517,17 @@ export default function DashboardPage() {
               subtitle={`${inStock} asset${inStock === 1 ? "" : "s"} ready to install${rowsAll.length > 0 ? ", plus the components you are watching" : ""}`}
               count={rowsAll.length}
               preview={6}
-              empty="No components on the watchlist yet. Pick one from “Watch…” to see its quantity and value here."
+              empty={`No components on the watchlist yet. Pick one from “Watch…” to see ${figures ? "its quantity and value" : "it"} here.`}
               header={rowsAll.length > 0 ? (
                 <div className={`${COLS} px-3 text-2xs font-semibold uppercase tracking-wider text-muted-foreground`}>
-                  <span>Item</span><span className="stock-price text-right">Price</span><span className="text-right">Qty</span><span className="text-right">Total</span><span />
+                  <span>Item</span>
+                  {figures && <><span className="stock-price text-right">Price</span><span className="text-right">Qty</span><span className="text-right">Total</span></>}
+                  <span />
                 </div>
               ) : undefined}
-              footer={rowsAll.length > 0 ? (
-                <>Total items: <span className="font-semibold tabular-nums text-foreground">{totalQty.toLocaleString()}</span>
-                  {" · "}Total value: <span className="font-semibold tabular-nums text-foreground">{totalValue.toLocaleString()}</span></>
+              footer={figures && rowsAll.length > 0 ? (
+                <>Total items: <span className="font-semibold tabular-nums text-foreground">{Number(stock.total_qty ?? 0).toLocaleString()}</span>
+                  {" · "}Total value: <span className="font-semibold tabular-nums text-foreground">{Number(stock.total_value ?? 0).toLocaleString()}</span></>
               ) : undefined}
               action={canWatch ? (
                 <select
@@ -561,9 +555,11 @@ export default function DashboardPage() {
               rows={rowsAll.map((r) => (
                 <div key={r.key} className={`${COLS} rounded-lg border border-border/60 px-3 py-1.5 text-xs tabular-nums`}>
                   <span className="truncate font-medium text-foreground" title={r.name}>{r.name}</span>
-                  <span className="stock-price text-right text-muted-foreground">{r.unit}</span>
-                  <span className="truncate text-right text-foreground">{r.qty}</span>
-                  <span className="text-right font-medium text-foreground">{r.amount}</span>
+                  {figures && <>
+                    <span className="stock-price text-right text-muted-foreground">{r.unit}</span>
+                    <span className="truncate text-right text-foreground">{r.qty}</span>
+                    <span className="text-right font-medium text-foreground">{r.amount}</span>
+                  </>}
                   {canWatch ? (
                     <button onClick={r.unwatch} title="Stop watching" aria-label={`Stop watching ${r.name}`} className="text-xs text-muted-foreground hover:text-destructive">×</button>
                   ) : <span />}

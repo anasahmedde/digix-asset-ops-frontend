@@ -525,7 +525,7 @@ export function ProjectActuals({ projectId }: { projectId: string }) {
                 <tr className="border-b border-border bg-secondary/50">
                   <th className={thClass}>Cost type</th>
                   <th className={thClass}>Description</th>
-                  <th className={`${thClass} text-right`}>Planned</th>
+                  <th className={`${thClass} text-right`}>Cost Price</th>
                   <th className={`${thClass} text-right`}>Actual qty</th>
                   <th className={`${thClass} text-right`}>Actual rate</th>
                   <th className={`${thClass} text-right`}>Actual</th>

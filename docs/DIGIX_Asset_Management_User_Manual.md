@@ -279,8 +279,8 @@ Where you land. Read-only — nothing here changes data.
 | **Screen Status Map** | Every asset with a site, pinned. Colour = status; a red pin has an open ticket, amber is in maintenance |
 | **Escalation Alerts** | Tickets that have breached their response time |
 | **Quick Summary** | The fleet split by status |
-| **Project / Ticket Summary** | Counts by state, each a link |
-| **In-Hand Stock** | Components you are watching, with quantity and value |
+| **Projects Summary** / **Tickets Summary** | Counts by state, each a link |
+| **In-Hand Stock** | Components you are watching; quantity and value for roles that may see prices |
 | **Notes** (right) | See §5.3 |
 
 ### 5.2 The map

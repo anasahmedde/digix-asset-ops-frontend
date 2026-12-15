@@ -1094,6 +1094,13 @@
   .stock-grid { grid-template-columns: minmax(0, 1fr) 4rem 5rem 1rem; }
   .stock-price { display: none; }
 }
+/* Without the figures (not a senior role): the item's name and the unwatch button. */
+.stock-grid-names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: 0.5rem;
+}
 
 /* The busy bar (components/layout/busy-bar.tsx): a segment sweeping across. */
 @keyframes busySweep {

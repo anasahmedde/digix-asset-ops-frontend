@@ -227,7 +227,7 @@ export function WorkOrderRequests({ onRaised }: { onRaised?: () => void }) {
                   <SortTh sort={sort} k="operation" className={thClass}>Operation</SortTh>
                   <SortTh sort={sort} k="asset_code" className={thClass}>For Asset</SortTh>
                   <SortTh sort={sort} k="project_name" className={thClass}>Project</SortTh>
-                  <SortTh sort={sort} k="planned_cost" className={`${thClass} text-right`}>Planned</SortTh>
+                  <SortTh sort={sort} k="planned_cost" className={`${thClass} text-right`}>Cost Price</SortTh>
                   <SortTh sort={sort} k="requested_at" className={thClass}>Requested</SortTh>
                   {canRaise && <th className={thClass}></th>}
                 </tr>
@@ -335,7 +335,7 @@ export function WorkOrderRequests({ onRaised }: { onRaised?: () => void }) {
                   <th className="px-3 py-2 font-medium">Operation</th>
                   <th className="px-3 py-2 font-medium">For</th>
                   <th className="px-3 py-2 font-medium">Project</th>
-                  <th className="px-3 py-2 text-right font-medium">Planned</th>
+                  <th className="px-3 py-2 text-right font-medium">Cost Price</th>
                   <th className="px-3 py-2 text-right font-medium">Amount (PKR)</th>
                 </tr>
               </thead>
