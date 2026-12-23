@@ -36,6 +36,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { ProgressStepper } from "@/components/ui/progress-stepper";
 import { ActivityPanel } from "@/components/activity-panel";
+import { InstallationChat } from "@/components/installation/installation-chat";
 import { InstallationCost, InstallationWork, type InstallationWorkRow } from "@/components/installations/installation-cost";
 import { SortTh, sortRows, useSortState } from "@/components/ui/sortable";
 import { confirmAction } from "@/components/ui/confirm";
@@ -1552,6 +1553,9 @@ export default function InstallationTrackerPage() {
             {/* Every act on this installation, from the server's own log: who
                 did it, and the date and time. First in the column, where the
                 eye lands. */}
+            {/* CR 23-Dec-2026 ref 2: talk on the job and tag people;
+                a tag's notification opens here (?chat=1). */}
+            <InstallationChat key={selected.id} installationId={selected.id} focus={params.get("chat") === "1"} currentUserId={user?.id} />
             <ActivityPanel
               endpoint={`/sites/installations/${selected.id}/activity/`}
               refreshKey={JSON.stringify(selected)}
