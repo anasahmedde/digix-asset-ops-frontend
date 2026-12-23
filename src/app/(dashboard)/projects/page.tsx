@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowLeft,
   Check,
   CheckCircle,
@@ -190,6 +191,8 @@ interface ProjectDetail {
   notes: string;
   scope_items: ScopeItem[];
   milestones: Milestone[];
+  /** Why Suite has not taken this project's completion yet (e.g. an open concern). */
+  suite_sync_error?: string;
 }
 
 interface LinkedAsset {
@@ -1049,6 +1052,15 @@ export default function ProjectsPage() {
             )}
           </div>
         </div>
+
+        {d.suite_sync_error && (
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              <b>DIGIX Suite was not updated.</b> {d.suite_sync_error}
+            </span>
+          </div>
+        )}
 
         {/* Phase pipeline */}
         <div className="rounded-xl border border-border bg-card p-5">
