@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { Qty } from "@/components/ui/qty";
 import api from "@/lib/api";
-import { askReason } from "@/components/ui/confirm";
+import { askReason, confirmAction } from "@/components/ui/confirm";
 import { getApiError } from "@/lib/api-error";
 import { aboutProject, useReloadOnNotice } from "@/lib/notification-context";
 import { Modal } from "@/components/ui/modal";
@@ -367,6 +367,12 @@ export function ProjectRequirements({ projectId }: { projectId: string }) {
 
   /** Execution decides the operation goes to a vendor; Work Orders › Requests picks the vendor and raises the order. */
   async function requestStepWorkOrder(step: StepRow) {
+    // In-house to a vendor is allowed until the floor starts it (CR 23-Dec-2026, ref 1).
+    if (step.location === "in_house" && !(await confirmAction({
+      title: `Move '${step.name}' from in-house to a work order?`,
+      message: "Work Orders › Requests then picks the vendor and raises the order.",
+      confirmLabel: "Move to work order",
+    }))) return;
     setBusy(step.id);
     try {
       await api.post(`/assets/production-steps/${step.id}/decide/`, { location: "external" });
@@ -945,12 +951,15 @@ export function ProjectRequirements({ projectId }: { projectId: string }) {
                                           // side can flip is not one anybody can rely on, so
                                           // changing it goes back through the asset's route,
                                           // which hands it to the project to decide again.
-                                          disabled={locked || done || busy === st.id || st.location === "in_house"}
+                                          // In-house can still go to a vendor until the floor starts it.
+                                          disabled={locked || done || busy === st.id || (st.location === "in_house" && st.status !== "pending")}
                                           title={
                                             locked
                                               ? "Locked until the budget is approved"
                                               : st.location === "in_house"
-                                                ? "Decided: in-house. Send it back from the asset's production route to choose again."
+                                                ? st.status === "pending"
+                                                  ? "Decided: in-house, not started yet. Click to give it to a vendor instead."
+                                                  : "Already started in-house, so it stays in-house."
                                                 : "Give this operation to a vendor — Work Orders raises the order"
                                           }
                                           className={
