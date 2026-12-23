@@ -69,6 +69,9 @@ interface TicketItem {
   ticket_number: string;
   occurrence: number;
   complaint_by: string;
+  poc_name: string;
+  poc_phone: string;
+  poc_email: string;
   issue_type: string | null;
   issue_type_name: string | null;
   assigned_vendor: string | null;
@@ -752,6 +755,19 @@ function TicketDetailView({
                       </div>
                     </>
                   )}
+                  {(ticket.poc_name || ticket.poc_phone || ticket.poc_email) && (
+                    <>
+                      <div className="h-px bg-border" />
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-xs text-muted-foreground">Client POC</span>
+                        <span className="text-right text-xs font-medium text-foreground">
+                          {ticket.poc_name}
+                          {ticket.poc_phone && <a href={`tel:${ticket.poc_phone}`} className="block text-primary hover:underline">{ticket.poc_phone}</a>}
+                          {ticket.poc_email && <a href={`mailto:${ticket.poc_email}`} className="block break-all text-primary hover:underline">{ticket.poc_email}</a>}
+                        </span>
+                      </div>
+                    </>
+                  )}
                   {ticket.assigned_vendor_name && (
                     <>
                       <div className="h-px bg-border" />
@@ -1075,6 +1091,9 @@ export default function TicketsPage() {
       title: fd.get("title"), description: fd.get("description"), priority: fd.get("priority"),
       category: fd.get("category"), issue_type: fd.get("issue_type") || null,
       complaint_by: fd.get("complaint_by") || "",
+      poc_name: fd.get("poc_name") || "",
+      poc_phone: fd.get("poc_phone") || "",
+      poc_email: fd.get("poc_email") || "",
       due_date: fd.get("due_date") || null,
     };
     if (modalMode === "create") {
@@ -1508,6 +1527,20 @@ export default function TicketsPage() {
                 <div className="space-y-1.5">
                   <label htmlFor="complaint_by" className={labelClass}>Complaint By</label>
                   <input id="complaint_by" name="complaint_by" defaultValue={selected?.complaint_by ?? ""} className={inputClass} placeholder="e.g. client company or staff" />
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="poc_name" className={labelClass}>Client POC</label>
+                  <input id="poc_name" name="poc_name" maxLength={200} defaultValue={selected?.poc_name ?? ""} className={inputClass} placeholder={modalMode === "create" ? "From the site if left blank" : ""} />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="poc_phone" className={labelClass}>POC phone</label>
+                  <input id="poc_phone" name="poc_phone" type="tel" maxLength={30} defaultValue={selected?.poc_phone ?? ""} className={inputClass} />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="poc_email" className={labelClass}>POC email</label>
+                  <input id="poc_email" name="poc_email" type="email" defaultValue={selected?.poc_email ?? ""} className={inputClass} />
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
