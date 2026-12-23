@@ -9,6 +9,7 @@ import { IssuanceLog } from "@/components/inventory/issuance-log";
 import { IssuanceRequests } from "@/components/inventory/issuance-requests";
 import { PigeonHoles } from "@/components/inventory/pigeon-holes";
 import { WriteOffDialog, WriteOffs, type WriteOffTarget } from "@/components/inventory/write-offs";
+import { Offices } from "@/components/inventory/offices";
 import { LowStock } from "@/components/inventory/low-stock";
 import { PriceApprovals } from "@/components/procurement/price-approvals";
 import { PendingInspection } from "@/components/inventory/pending-inspection";
@@ -128,13 +129,13 @@ export default function InventoryPage() {
   // Two kinds of inventory: generic stock tracked by quantity, and unique
   // (serialized) units tracked one row per physical item.
   const [tab, setTab] = useState<
-    "generic" | "unique" | "low_stock" | "inspection" | "receiving_log" | "requests" | "issuance" | "pigeon_hole" | "write_offs"
+    "generic" | "unique" | "low_stock" | "inspection" | "receiving_log" | "requests" | "issuance" | "pigeon_hole" | "write_offs" | "offices"
   >("generic");
   // A notification lands on the tab it is about.
   const params = useSearchParams();
   useEffect(() => {
     const t = params.get("tab");
-    if (t && (worksStore ? ["generic", "unique", "low_stock", "inspection", "receiving_log", "requests", "issuance", "pigeon_hole", "write_offs"] : ["generic", "unique", "pigeon_hole"]).includes(t)) {
+    if (t && (worksStore ? ["generic", "unique", "low_stock", "inspection", "receiving_log", "requests", "issuance", "pigeon_hole", "write_offs", "offices"] : ["generic", "unique", "pigeon_hole"]).includes(t)) {
       setTab(t as typeof tab);
     }
   }, [params, worksStore]);
@@ -353,6 +354,7 @@ export default function InventoryPage() {
           { key: "issuance", label: "Issuance Log" },
           { key: "pigeon_hole", label: "Pigeon Hole" },
           { key: "write_offs", label: "Write-offs" },
+          { key: "offices", label: "Offices" },
         ] as const).filter((t) => worksStore || t.key === "generic" || t.key === "unique" || t.key === "pigeon_hole").map((t) => (
           <button
             key={t.key}
@@ -387,6 +389,8 @@ export default function InventoryPage() {
       {tab === "pigeon_hole" && <PigeonHoles />}
 
       {tab === "write_offs" && <WriteOffs />}
+      {/* CR 23-Dec-2026 ref 12: stock per office and transfers. */}
+      {tab === "offices" && <Offices />}
 
       <WriteOffDialog target={writeOff} onClose={() => setWriteOff(null)} onDone={fetchItems} />
       {tab === "low_stock" && (
