@@ -11,6 +11,7 @@ import { getApiError } from "@/lib/api-error";
 import { formatDateTime } from "@/lib/utils";
 
 export interface OpenFlag {
+  id: string;
   kind: "flag" | "hold";
   reason: string;
   by: string;

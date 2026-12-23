@@ -10,6 +10,7 @@ import {
   Eye,
   FileSpreadsheet,
   Pause,
+  Play,
   Pencil,
   Plus,
   Search,
@@ -39,7 +40,7 @@ import { getApiError } from "@/lib/api-error";
 import { CURRENCIES } from "@/lib/currency";
 import { useUser } from "@/lib/user-context";
 import { StatCard } from "@/components/ui/stat-card";
-import { StatusBadge } from "@/components/ui/badge";
+import { InfoPill, StatusBadge, statusTone } from "@/components/ui/badge";
 import { CLIENT_STATUSES } from "@/lib/project-status";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FilterBar } from "@/components/ui/filter-bar";
@@ -50,7 +51,7 @@ import { DonutChart } from "@/components/charts/donut-chart";
 import { BarChart } from "@/components/charts/bar-chart";
 import type { ProjectMapDevice } from "@/components/map/projects-map";
 import { SortTh, sortRows, useSortState } from "@/components/ui/sortable";
-import { confirmAction } from "@/components/ui/confirm";
+import { askReason, confirmAction } from "@/components/ui/confirm";
 
 interface ClientOpt { id: string; name: string }
 interface Option { id: string; label: string }
@@ -83,8 +84,8 @@ const PHASE_TONES: Record<string, { card: string; text: string; bar: string; lab
   todo: { card: "border-border bg-secondary/40", text: "text-muted-foreground", bar: "bg-muted-foreground/30" },
 };
 const OFF_RAMP_PHASES = [
-  { value: "on_hold", label: "On Hold" },
-  { value: "lost", label: "Order Lost" },
+  { value: "on_hold", label: "On Hold", action: "Put on hold", lift: "Lift hold" },
+  { value: "lost", label: "Order Lost", action: "Mark order lost", lift: "Undo order lost" },
 ];
 const CONTRACT_TYPES = [
   { value: "sold", label: "Sold Outright" },
@@ -109,6 +110,16 @@ const emptyForm = {
   client: "", site: "", sites: [] as string[], manager: "", start_date: "", target_date: "",
   contract_type: "", rental_end_date: "",
 };
+
+/** The contract as a fact on the project page (ref 15). */
+function ContractPill({ contractType, rentalEndDate }: { contractType: string; rentalEndDate: string | null }) {
+  if (!contractType) return null;
+  const isRental = contractType === "rental";
+  const label = contractType.startsWith("sample")
+    ? CONTRACT_TYPES.find((c) => c.value === contractType)?.label ?? "Sample"
+    : isRental ? `Rental${rentalEndDate ? ` until ${rentalEndDate}` : ""}` : "Sold outright";
+  return <InfoPill label="Contract" tone={contractType.startsWith("sample") ? "violet" : isRental ? "info" : "success"}>{label}</InfoPill>;
+}
 
 function ContractBadge({ contractType, rentalEndDate, compact = false }: { contractType: string; rentalEndDate: string | null; compact?: boolean }) {
   if (!contractType) return null;
@@ -194,6 +205,8 @@ interface ProjectDetail {
   milestones: Milestone[];
   /** Why Suite has not taken this project's completion yet (e.g. an open concern). */
   suite_sync_error?: string;
+  open_flags?: OpenFlag[];
+  open_issue_requests?: number;
 }
 
 interface LinkedAsset {
@@ -495,6 +508,35 @@ export default function ProjectsPage() {
   }
 
   /** Park the project on an off-ramp, or take it off the one it is on. */
+  /** On Hold goes through a hold flag, so it keeps why, who and when (ref 10). */
+  async function toggleHold() {
+    if (!detail) return;
+    const holds = (detail.open_flags ?? []).filter((f) => f.kind === "hold");
+    if (detail.phase !== "on_hold") {
+      const reason = await askReason({ title: `Put ${detail.project_code || detail.name} on hold?`, confirmLabel: "Put on hold", danger: false, reason: { placeholder: "Why it is on hold" } });
+      if (!reason) return;
+      try {
+        await api.post("/teams/flags/", { project: detail.id, kind: "hold", reason });
+        toast.success("Project on hold");
+      } catch (err) {
+        toast.error(getApiError(err, "Could not put it on hold"));
+      }
+    } else if (holds.length) {
+      const note = await askReason({ title: "Lift the hold?", message: holds.map((h) => h.reason).join("; "), confirmLabel: "Lift hold", danger: false, reason: { placeholder: "What changed" } });
+      if (!note) return;
+      try {
+        for (const h of holds) await api.post(`/teams/flags/${h.id}/clear/`, { note });
+        toast.success("Hold lifted");
+      } catch (err) {
+        toast.error(getApiError(err, "Could not lift the hold"));
+      }
+    } else {
+      return setPhase("on_hold");
+    }
+    await loadDetail(detail.id);
+    fetchAll();
+  }
+
   async function setPhase(phase: string) {
     if (!detail) return;
     // Clicking the off-ramp it is already on lifts it: the project goes back
@@ -1047,10 +1089,15 @@ export default function ProjectsPage() {
             <p className="break-words text-sm text-muted-foreground">
               {d.client_name ? `${d.client_name} · ` : ""}{(d.site_names ?? []).join(", ") || d.site_name || ""}
             </p>
+            {/* Facts about the project, kept apart from the buttons. */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <InfoPill label="Status" tone={statusTone(d.status)}>{d.status_display}</InfoPill>
+              <InfoPill label="Phase" tone={offRamp ? (d.phase === "lost" ? "error" : "warning") : "neutral"}>{d.phase_display}</InfoPill>
+              <ContractPill contractType={d.contract_type} rentalEndDate={d.rental_end_date} />
+              <FlagBadges flags={d.open_flags?.filter((f) => f.kind === "flag")} issueRequests={d.open_issue_requests} />
+            </div>
           </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
-            <ContractBadge contractType={d.contract_type} rentalEndDate={d.rental_end_date} />
-            <StatusBadge status={d.status} label={d.status_display} />
+          <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:self-start">
             <button
               onClick={() => downloadProjectReport(d.id)}
               title="The whole project as an Excel workbook: assets, installations, dates, planned against actual"
@@ -1088,11 +1135,7 @@ export default function ProjectsPage() {
         <div className="rounded-xl border border-border bg-card p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-base font-semibold text-foreground">Project Phase</h2>
-            {offRamp && (
-              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${d.phase === "lost" ? "bg-red-500/10 text-red-600" : "bg-amber-500/10 text-amber-600"}`}>
-                {offRamp.label}
-              </span>
-            )}
+            {offRamp && <InfoPill tone={d.phase === "lost" ? "error" : "warning"}>{offRamp.label}</InfoPill>}
           </div>
           {/* Each phase is a body of work, so each says how much of it is
               done — counted from the work, never typed in. */}
@@ -1138,27 +1181,29 @@ export default function ProjectsPage() {
               );
             })}
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {OFF_RAMP_PHASES.map((ph) => (
-              <button
-                key={ph.value}
-                onClick={() => canEdit && setPhase(ph.value)}
-                disabled={!canEdit}
-                title={
-                  d.phase === ph.value
-                    ? `Click to lift this and go back to ${PHASES.find((p) => p.value === d.resume_phase)?.label ?? "the work"}`
-                    : undefined
-                }
-                className={`inline-flex items-center rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                  d.phase === ph.value
-                    ? ph.value === "lost" ? "border-red-500 bg-red-500 text-white" : "border-amber-500 bg-amber-500 text-white"
-                    : "border-dashed border-border bg-card text-muted-foreground"
-                } ${canEdit ? "cursor-pointer hover:border-red-400" : "cursor-default"}`}
-              >
-                {ph.label}
-              </button>
-            ))}
-          </div>
+          {canEdit && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {OFF_RAMP_PHASES.filter((ph) => !offRamp || ph.value === d.phase).map((ph) => {
+                const active = d.phase === ph.value;
+                return (
+                  <button
+                    key={ph.value}
+                    type="button"
+                    onClick={() => (ph.value === "on_hold" ? toggleHold() : setPhase(ph.value))}
+                    title={active ? `Go back to ${PHASES.find((p) => p.value === d.resume_phase)?.label ?? "the work"}` : undefined}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      ph.value === "lost" && !active
+                        ? "border-border text-muted-foreground hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
+                        : "border-border text-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    {ph.value === "on_hold" ? (active ? <Play className="h-3.5 w-3.5" aria-hidden /> : <Pause className="h-3.5 w-3.5" aria-hidden />) : <XCircle className="h-3.5 w-3.5" aria-hidden />}
+                    {active ? ph.lift : ph.action}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* Info strip */}
