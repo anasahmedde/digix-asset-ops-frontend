@@ -933,7 +933,9 @@ export default function InstallationTrackerPage() {
         hint: handoverDone
           ? `Accepted by ${selected.handover?.accepted_by_name ?? "the client"}.`
           : handoverStatus === "in_progress"
-            ? "Upload the signed handover document."
+            ? can("close_installation")
+              ? "Upload the signed handover document."
+              : "A supervisor records the handover."
             : "Available once the asset is active.",
         action: canHandover
           ? { label: "Hand over", onClick: openHandover }
