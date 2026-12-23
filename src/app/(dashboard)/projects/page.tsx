@@ -104,7 +104,7 @@ const PROJECT_STATUSES = [
 // Work no longer running: not in the default "ongoing" list.
 const PARKED = ["sales_check", "completed", "on_hold"];
 const emptyForm = {
-  name: "", description: "", status: "planning", phase: "planning",
+  name: "", description: "", location: "", status: "planning", phase: "planning",
   client: "", site: "", sites: [] as string[], manager: "", start_date: "", target_date: "",
   contract_type: "", rental_end_date: "",
 };
@@ -747,6 +747,7 @@ export default function ProjectsPage() {
     setForm({
       name: p.name,
       description: p.description ?? "",
+      location: p.location ?? "",
       status: p.status,
       phase: p.phase,
       client: p.client ?? "",
@@ -822,6 +823,7 @@ export default function ProjectsPage() {
     setSaving(true);
     const payload = {
       name: form.name.trim(),
+      location: form.location.trim(),
       sites: form.sites,
       description: form.description,
       phase: form.phase,
@@ -865,6 +867,21 @@ export default function ProjectsPage() {
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary/50 focus:outline-none"
             autoFocus
           />
+        </div>
+        {/* A project from a Suite Go-Ahead arrives with the quotation's
+            location. It can be corrected here; the correction stays here and
+            is not sent to Suite (CR 23-Dec-2026, ref 14). */}
+        <div>
+          <label htmlFor="project-location" className="mb-1 block text-xs font-medium text-muted-foreground">Location</label>
+          <input
+            id="project-location"
+            value={form.location}
+            onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+            maxLength={300}
+            placeholder="e.g. Dolmen Mall Clifton, Karachi"
+            className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:border-primary/50 focus:outline-none"
+          />
+          <p className="mt-1 text-2xs text-muted-foreground">From DIGIX Suite for a Suite project. A change made here stays here; Suite is not changed.</p>
         </div>
         {/* Status is not asked for: it follows the phase the project is
             actually at, and a figure somebody typed in a form is the one
@@ -1149,7 +1166,7 @@ export default function ProjectsPage() {
               Location{(d.site_names ?? []).length > 1 ? ` · ${(d.site_names ?? []).length} sites` : ""}
             </p>
             {/* A project made from a Suite Go-Ahead carries the quotation's
-                location, kept current from Suite: nobody types it again. */}
+                location, kept current from Suite unless it is edited here. */}
             {d.location && <p className="text-sm font-medium text-foreground">{d.location}</p>}
             {(d.site_names ?? []).length > 0 ? (
               <ul className="mt-0.5 space-y-0.5">
