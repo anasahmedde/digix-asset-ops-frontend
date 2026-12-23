@@ -39,6 +39,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Lightbox } from "@/components/ui/lightbox";
 import { Modal } from "@/components/ui/modal";
 import { FilterBar } from "@/components/ui/filter-bar";
+import { FLAGGED_OPTIONS, FlagBadges, FlagsPanel, matchesFlagged, type OpenFlag } from "@/components/flags/flags-panel";
 import { ProgressStepper } from "@/components/ui/progress-stepper";
 import { SortTh, sortRows, useSortState } from "@/components/ui/sortable";
 import { confirmAction } from "@/components/ui/confirm";
@@ -72,6 +73,8 @@ interface TicketItem {
   poc_name: string;
   poc_phone: string;
   poc_email: string;
+  open_flags?: OpenFlag[];
+  open_issue_requests?: number;
   issue_type: string | null;
   issue_type_name: string | null;
   assigned_vendor: string | null;
@@ -492,6 +495,14 @@ function TicketDetailView({
                   <div><p className="text-sm font-semibold text-amber-500">On Hold</p><p className="mt-0.5 text-sm text-foreground">{ticket.hold_reason}</p></div>
                 </div>
               )}
+              {/* CR 23-Dec-2026 ref 10: flags, holds and issue requests. */}
+              <FlagsPanel
+                ticket={ticket.id}
+                forWhat={ticket.ticket_number}
+                canHold={isAssignee || ["assign_ticket", "review_tickets", "manage_maintenance"].some((c) => can(c))}
+                canRequest={["decide_requirements", "review_maintenance", "issue_stock", "manage_stock"].some((c) => can(c))}
+                onChanged={() => { refreshTicket(); onRefresh(); }}
+              />
               {ticket.status === "rejected" && ticket.review_comments && (
                 <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4">
                   <ShieldX className="mt-0.5 h-5 w-5 text-red-500 shrink-0" />
@@ -894,7 +905,7 @@ export default function TicketsPage() {
   // A link can arrive already filtered: ?flag=overdue | sla | unassigned |
   // in_review | closed_only | in_progress_only, or ?status=<status>.
   const [filterValues, setFilterValues] = useState<Record<string, string>>(() => ({
-    status: searchParams.get("status") ?? "", priority: "", category: "", flag: searchParams.get("flag") ?? "",
+    status: searchParams.get("status") ?? "", priority: "", category: "", flag: searchParams.get("flag") ?? "", flagged: "",
   }));
   const [search, setSearch] = useState("");
   const [deviceOptions, setDeviceOptions] = useState<{ id: string; label: string }[]>([]);
@@ -939,6 +950,7 @@ export default function TicketsPage() {
       if (filterValues.priority) params.priority = filterValues.priority;
       if (filterValues.category) params.category = filterValues.category;
       if (deviceFilter) params.device = deviceFilter;
+      if (filterValues.flagged) params.flagged = filterValues.flagged;
       // Stat-tile flags → backend ?flag=…; the Closed tile is a plain status.
       const FLAG_PARAM: Record<string, string> = {
         unassigned: "unassigned",
@@ -1235,6 +1247,7 @@ export default function TicketsPage() {
           { key: "status", label: "Status", options: Object.keys(statusBadge).filter((s) => !NEVER_SET.includes(s) || tickets.some((t) => t.status === s)).map((s) => ({ value: s, label: formatLabel(s) })) },
           { key: "priority", label: "Priority", options: Object.keys(priorityBadge).map((p) => ({ value: p, label: formatLabel(p) })) },
           { key: "category", label: "Category", options: CATEGORY_OPTIONS.map((c) => ({ value: c, label: formatLabel(c) })) },
+          { key: "flagged", label: "Flags", options: FLAGGED_OPTIONS },
         ]}
         values={filterValues}
         onChange={(k, v) => setFilterValues((prev) => ({ ...prev, [k]: v }))}
@@ -1257,6 +1270,7 @@ export default function TicketsPage() {
           if (filterValues.flag === "in_review" && !["pending_review", "pending_ops_approval", "pending_client_approval"].includes(t.status)) return false;
           if (filterValues.flag === "closed_only" && t.status !== "closed") return false;
           if (filterValues.flag === "in_progress_only" && t.status !== "in_progress") return false;
+          if (!matchesFlagged(t, filterValues.flagged)) return false;
           if (search) {
             const q = search.toLowerCase();
             if (!t.title.toLowerCase().includes(q) && !(t.ticket_number || "").toLowerCase().includes(q) && !(t.site_name || "").toLowerCase().includes(q) && !(t.assigned_to_name || "").toLowerCase().includes(q)) return false;
@@ -1299,8 +1313,9 @@ export default function TicketsPage() {
                         </span>
                       </td>
                       <td className={`${tdClass} font-medium text-foreground`}>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {t.title}
+                          <FlagBadges flags={t.open_flags} issueRequests={t.open_issue_requests} />
                           {(t.attachment_count > 0 || t.comment_count > 0) && (
                             <span className="flex items-center gap-1.5 text-muted-foreground">
                               {t.attachment_count > 0 && <span className="flex items-center gap-0.5 text-2xs"><ImageIcon className="h-3 w-3" />{t.attachment_count}</span>}

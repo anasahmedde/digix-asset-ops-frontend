@@ -43,6 +43,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { CLIENT_STATUSES } from "@/lib/project-status";
 import { CopyButton } from "@/components/ui/copy-button";
 import { FilterBar } from "@/components/ui/filter-bar";
+import { FLAGGED_OPTIONS, FlagBadges, FlagsPanel, matchesFlagged, type OpenFlag } from "@/components/flags/flags-panel";
 import { Modal } from "@/components/ui/modal";
 import { SearchSelect } from "@/components/ui/search-select";
 import { DonutChart } from "@/components/charts/donut-chart";
@@ -302,6 +303,8 @@ interface Project {
   target_date: string | null;
   contract_type: string;
   rental_end_date: string | null;
+  open_flags?: OpenFlag[];
+  open_issue_requests?: number;
 }
 
 // Leaflet reaches for window, so the map only loads in the browser.
@@ -331,7 +334,7 @@ async function downloadProjectReport(id: string) {
 }
 
 export default function ProjectsPage() {
-  const { can } = useUser();
+  const { can, user } = useUser();
   const canEdit = can("edit_projects");
   const [stats, setStats] = useState<ProjectStats | null>(null);
   const ongoingSort = useSortState();
@@ -372,6 +375,8 @@ export default function ProjectsPage() {
   const [statusFilter, setStatusFilter] = useState(search.get("status") ?? "");
   const [clientFilter, setClientFilter] = useState("");
   const [siteFilter, setSiteFilter] = useState("");
+  // CR 23-Dec-2026 ref 10: projects with an open flag, hold or issue request.
+  const [flaggedFilter, setFlaggedFilter] = useState("");
   /** Which tile is showing. Blank is the default: the work still running. */
   // ?group=in_process (from the home dashboard) opens on that tile.
   const [tile, setTile] = useState<string>(search.get("group") ?? "");
@@ -1362,6 +1367,15 @@ export default function ProjectsPage() {
 
             {projectTab === "execution" && (
               <>
+            {/* CR 23-Dec-2026 ref 10: raise a flag, put it on hold, or ask
+                the store for material for the project as a whole. */}
+            <FlagsPanel
+              project={d.id}
+              forWhat={d.project_code || d.name}
+              canHold={canEdit || (!!user && d.manager === user.id)}
+              canRequest={["decide_requirements", "review_maintenance", "issue_stock", "manage_stock"].some((c) => can(c))}
+              onChanged={() => loadDetail(d.id)}
+            />
             {/* A part coming back from Procurement priced above what the
                 budget was approved on. Execution owns that figure, so the
                 order waits here until Execution agrees to pay more. */}
@@ -1721,13 +1735,14 @@ export default function ProjectsPage() {
     ...Object.fromEntries(CLIENT_STATUSES.map((g) => [g.key, (p: Project) => (g.statuses as readonly string[]).includes(p.status)])),
   };
   const ongoing = projects.filter((p) => {
-    const matches = searching || statusFilter
+    const matches = searching || statusFilter || flaggedFilter
       ? true
       : tile
         ? (TILE_TESTS[tile] ?? TILE_TESTS.all)(p)
         : !PARKED.includes(p.status);
     return matches && (!contractFilter || p.contract_type === contractFilter) && (!statusFilter || p.status === statusFilter)
-      && (!clientFilter || p.client_name === clientFilter) && (!siteFilter || (p.site_names ?? (p.site_name ? [p.site_name] : [])).includes(siteFilter));
+      && (!clientFilter || p.client_name === clientFilter) && (!siteFilter || (p.site_names ?? (p.site_name ? [p.site_name] : [])).includes(siteFilter))
+      && matchesFlagged(p, flaggedFilter);
   });
   // The clients and sites the listed projects actually have, for the filters.
   const clientOptions = [...new Set(projects.map((p) => p.client_name).filter((n): n is string => !!n))].sort().map((n) => ({ value: n, label: n }));
@@ -1847,9 +1862,10 @@ export default function ProjectsPage() {
                 { key: "site", label: "Site", options: projectSiteOptions },
                 { key: "status", label: "Status", options: PROJECT_STATUSES },
                 { key: "contract", label: "Contract", options: CONTRACT_TYPES },
+                { key: "flagged", label: "Flags", options: FLAGGED_OPTIONS },
               ]}
-              values={{ client: clientFilter, site: siteFilter, status: statusFilter, contract: contractFilter }}
-              onChange={(k, v) => ({ client: setClientFilter, site: setSiteFilter, status: setStatusFilter, contract: setContractFilter } as Record<string, (v: string) => void>)[k]?.(v)}
+              values={{ client: clientFilter, site: siteFilter, status: statusFilter, contract: contractFilter, flagged: flaggedFilter }}
+              onChange={(k, v) => ({ client: setClientFilter, site: setSiteFilter, status: setStatusFilter, contract: setContractFilter, flagged: setFlaggedFilter } as Record<string, (v: string) => void>)[k]?.(v)}
             />
             {/* It used to link to this very page, so it did nothing at all. */}
             <button
@@ -1886,6 +1902,7 @@ export default function ProjectsPage() {
                         <div className="flex items-center gap-2">
                           <p className="font-medium text-foreground">{project.name}</p>
                           <ContractBadge contractType={project.contract_type} rentalEndDate={project.rental_end_date} compact />
+                          <FlagBadges flags={project.open_flags} issueRequests={project.open_issue_requests} />
                         </div>
                         <p className="text-xs text-muted-foreground">{(project.site_names ?? []).join(", ") || project.site_name || ""}</p>
                       </div>

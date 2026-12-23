@@ -4,12 +4,12 @@ import { Check, Download, PackageCheck, Plus, Search, ShoppingCart, Trash2, Undo
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { NewIssueRequest } from "@/components/inventory/new-issue-request";
 import { confirmAction } from "@/components/ui/confirm";
 import { Modal } from "@/components/ui/modal";
 import { Pagination, pageSlice } from "@/components/ui/pagination";
 import { Qty } from "@/components/ui/qty";
 import { SerialList } from "@/components/ui/serial-list";
-import { SearchSelect } from "@/components/ui/search-select";
 import { SortTh, sortRows, useSortState } from "@/components/ui/sortable";
 import api from "@/lib/api";
 import { linksTo, useReloadOnNotice } from "@/lib/notification-context";
@@ -43,6 +43,8 @@ interface RequestRow {
   source_display: string;
   purpose: string;
   project_name: string | null;
+  /** Raised from a maintenance ticket as a whole. */
+  ticket_number?: string | null;
   asset_code: string | null;
   component_name: string | null;
   maintenance_title: string | null;
@@ -115,58 +117,6 @@ export function IssuanceRequests({ onIssued }: { onIssued?: () => void }) {
 
   // A request raised here, not from a job or a project: what, how many, what for.
   const [newOpen, setNewOpen] = useState(false);
-  const [newKind, setNewKind] = useState<"generic" | "unique">("generic");
-  // The picker names the component; what the shelf holds is shown under
-  // it once one is chosen, so the list stays readable.
-  const [stock, setStock] = useState<{ id: string; label: string; kind: "generic" | "unique"; onHand: number; unit: string; where: string }[]>([]);
-  const [draft, setDraft] = useState({ component: "", quantity: "1", purpose: "" });
-  const [creating, setCreating] = useState(false);
-  useEffect(() => {
-    // Read the shelf fresh each time the dialog opens: the figures move.
-    if (!newOpen) return;
-    Promise.all([
-      api.get("/inventory/items/", { params: { page_size: 500 } }),
-      api.get("/inventory/products/", { params: { page_size: 500 } }),
-    ]).then(([items, products]) => {
-      type Item = { id: string; sku: string; material_name?: string | null; quantity: number; unit?: string; storage_location?: string; location?: string };
-      type Product = { id: string; name: string; type_code: string; in_stock_count: number; storage_locations?: string[] };
-      setStock([
-        ...((items.data.results ?? items.data) as Item[]).map((it) => ({
-          id: it.id, kind: "generic" as const, label: `${it.material_name ?? it.sku} · ${it.sku}`,
-          onHand: it.quantity, unit: it.unit ?? "piece",
-          // The bin, and the place kind when the stock is not on the warehouse shelf.
-          where: [it.storage_location, it.location === "in_transit" ? "in transit to site" : ""].filter(Boolean).join(" · "),
-        })),
-        ...((products.data.results ?? products.data) as Product[]).map((p) => ({
-          id: p.id, kind: "unique" as const, label: `${p.name} · ${p.type_code}`,
-          onHand: p.in_stock_count, unit: "piece", where: (p.storage_locations ?? []).join(", "),
-        })),
-      ]);
-    }).catch(() => {});
-  }, [newOpen]);
-
-  async function submitNew(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const qty = Number(draft.quantity) || 0;
-    if (!draft.component) { toast.error("Pick the component"); return; }
-    if (qty < 1) { toast.error("Ask for at least one"); return; }
-    if (!draft.purpose.trim()) { toast.error("Say what it is for"); return; }
-    setCreating(true);
-    try {
-      const { data } = await api.post("/inventory/issuance-requests/", {
-        [newKind === "unique" ? "unit_type" : "item"]: draft.component,
-        quantity_requested: qty, purpose: draft.purpose.trim(), source: "other",
-      });
-      toast.success(`${data.request_number} is on the store's queue`);
-      setNewOpen(false);
-      setDraft({ component: "", quantity: "1", purpose: "" });
-      fetchRows();
-    } catch (err) {
-      toast.error(getApiError(err, "Could not raise the request"));
-    } finally {
-      setCreating(false);
-    }
-  }
 
   /** The shelf cannot cover a request: buy the shortfall for it. */
   async function procure(row: RequestRow) {
@@ -489,7 +439,7 @@ export function IssuanceRequests({ onIssued }: { onIssued?: () => void }) {
                         {/* The column asks for the project, so the project leads
                             and the asset it is for sits under it. */}
                         <span className="block max-w-[11rem] text-foreground">
-                          {row.project_name ?? "Not on a project"}
+                          {row.project_name ?? (row.ticket_number ? `Ticket ${row.ticket_number}` : "Not on a project")}
                         </span>
                         {row.asset_code && (
                           <span className="block font-mono text-2xs text-muted-foreground">
@@ -680,62 +630,7 @@ export function IssuanceRequests({ onIssued }: { onIssued?: () => void }) {
         )}
       </Modal>
 
-      <Modal open={newOpen} onClose={() => setNewOpen(false)} title="New issue request" size="md">
-        <form onSubmit={submitNew} className="space-y-4">
-          <p className="text-xs text-muted-foreground">
-            A request raised here follows the same road as one from a job: the store issues what it has, and what it lacks can be bought.
-          </p>
-          <div className="grid gap-4 sm:grid-cols-[9rem_1fr] [&>*]:min-w-0">
-            <div className="space-y-1.5">
-              <label htmlFor="mr-kind" className={labelClass}>Kind</label>
-              <select id="mr-kind" value={newKind} onChange={(e) => { setNewKind(e.target.value as "generic" | "unique"); setDraft((d) => ({ ...d, component: "" })); }} className={inputClass}>
-                <option value="generic">Generic item</option>
-                <option value="unique">Unique component</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label className={labelClass}>Component *</label>
-              <SearchSelect
-                options={stock.filter((o) => o.kind === newKind)}
-                value={draft.component}
-                onChange={(v) => setDraft((d) => ({ ...d, component: v }))}
-                placeholder="Search stock…"
-              />
-              {(() => {
-                const picked = stock.find((o) => o.id === draft.component);
-                if (!picked) return null;
-                const short = (Number(draft.quantity) || 0) > picked.onHand;
-                return (
-                  <p className="text-xs text-muted-foreground">
-                    <span className="block font-medium text-foreground">{picked.label}</span>
-                    <span className={short ? "text-amber-600" : undefined}>
-                      In stock: <span className="font-medium">{picked.onHand} {picked.unit}</span>
-                      {picked.onHand > 0 && picked.where ? ` · ${picked.where}` : ""}
-                      {short ? " — short; the balance can be sent to Procurement after raising" : ""}
-                    </span>
-                  </p>
-                );
-              })()}
-            </div>
-          </div>
-          {/* No project here: a project's material is asked for from the
-              project itself, where the requirement is decided. */}
-          <div className="grid gap-4 sm:grid-cols-[9rem_1fr] [&>*]:min-w-0">
-            <div className="space-y-1.5">
-              <label htmlFor="mr-qty" className={labelClass}>Quantity *</label>
-              <input id="mr-qty" type="number" min={1} value={draft.quantity} onChange={(e) => setDraft((d) => ({ ...d, quantity: e.target.value }))} className={inputClass} />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="mr-purpose" className={labelClass}>What for *</label>
-              <input id="mr-purpose" value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} placeholder="e.g. Site office rewire" className={inputClass} />
-            </div>
-          </div>
-          <div className="flex justify-end gap-3">
-            <button type="button" onClick={() => setNewOpen(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary">Cancel</button>
-            <button type="submit" disabled={creating} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{creating ? "Raising…" : "Raise request"}</button>
-          </div>
-        </form>
-      </Modal>
+      <NewIssueRequest open={newOpen} onClose={() => setNewOpen(false)} onRaised={fetchRows} />
 
       <Modal
         open={issueFor !== null}
