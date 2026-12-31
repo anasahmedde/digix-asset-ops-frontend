@@ -27,6 +27,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { ActivityPanel } from "@/components/activity-panel";
+import { RecordChat } from "@/components/record-chat";
 import { PriceApprovals } from "@/components/procurement/price-approvals";
 import { ClientWarranties } from "@/components/projects/client-warranties";
 import { ProjectRequirements } from "@/components/projects/project-requirements";
@@ -1582,6 +1583,9 @@ export default function ProjectsPage() {
               // Anything the page reloads after an act, and the history follows it.
               refreshKey={JSON.stringify([detailVersion, d.phase, d.status, d.budget, d.scope_items.map((it) => it.id), d.milestones.map((m) => m.completed_at)])}
             />
+            {/* The project's own conversation, for its sales team and everyone on it (CR 31-Dec-2026). */}
+            <RecordChat key={detail.id} endpoint="/teams/messages/" parentKey="project" parentId={detail.id}
+              focus={search.get("chat") === "1"} currentUserId={user?.id} />
             {projectTab === "execution" && (
               <>
             <div className="rounded-xl border border-border bg-card p-5">

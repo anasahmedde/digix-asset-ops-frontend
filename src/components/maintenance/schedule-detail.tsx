@@ -2,11 +2,14 @@
 
 import { ArrowLeft, Check, ChevronRight, Pause, Pencil, Play, Plus, Ticket as TicketIcon, Trash2, Wrench, X } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { WaitingOn } from "@/components/ui/waiting-on";
 import { ActivityPanel } from "@/components/activity-panel";
+import { EditLockBanner } from "@/components/edit-lock-banner";
+import { RecordChat } from "@/components/record-chat";
 import api from "@/lib/api";
 import { getApiError } from "@/lib/api-error";
 import {
@@ -51,6 +54,9 @@ interface PartRequest {
 /** One round of the schedule: planned, under way, or closed out. */
 interface Visit {
   id: string;
+  /** CR 31-Dec-2026: read-only 15 days after the visit was completed. */
+  edit_locked?: boolean;
+  edit_locks_on?: string | null;
   due_date: string;
   assigned_to: string | null;
   assigned_to_name: string | null;
@@ -184,6 +190,7 @@ export function ScheduleDetail({
   onEdit?: () => void;
 }) {
   const { can, user } = useUser();
+  const search = useSearchParams();
   const [parts, setParts] = useState<PartRequest[]>([]);
   const [visits, setVisits] = useState<Visit[]>([]);
   /** This job as the server has it now, not as the list had it. */
@@ -948,6 +955,10 @@ export function ScheduleDetail({
                     </span>
                   </summary>
                   <div className="border-t border-border px-4 pb-4 pt-3">
+                    <div className="mb-3 empty:hidden">
+                      <EditLockBanner locked={v.edit_locked} locksOn={v.edit_locks_on} noun="visit"
+                        reopenUrl={`/maintenance/visits/${v.id}/reopen/`} onReopened={loadVisits} />
+                    </div>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                       {facts.map(([k, val]) => (
                         <div key={k} className="min-w-0">
@@ -1051,13 +1062,16 @@ export function ScheduleDetail({
         )}
       </div>
       </div>
-      <aside className="xl:sticky xl:top-20">
+      <aside className="space-y-4">
         <ActivityPanel
           endpoint={`/maintenance/schedules/${schedule.id}/activity/`}
           // Anything the page reloads after an act - a visit, a part line,
           // the job's own state - and the history follows it.
           refreshKey={JSON.stringify([(live ?? schedule).status, visits, parts])}
         />
+        {/* The job's conversation, with @tags (CR 31-Dec-2026). */}
+        <RecordChat key={schedule.id} endpoint="/maintenance/messages/" parentKey="schedule" parentId={schedule.id}
+          focus={search.get("chat") === "1"} currentUserId={user?.id} />
       </aside>
       </div>
     </div>

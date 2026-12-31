@@ -36,7 +36,8 @@ import { StatusBadge } from "@/components/ui/badge";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { ProgressStepper } from "@/components/ui/progress-stepper";
 import { ActivityPanel } from "@/components/activity-panel";
-import { InstallationChat } from "@/components/installation/installation-chat";
+import { EditLockBanner } from "@/components/edit-lock-banner";
+import { RecordChat } from "@/components/record-chat";
 import { InstallationCost, InstallationWork, type InstallationWorkRow } from "@/components/installations/installation-cost";
 import { SortTh, sortRows, useSortState } from "@/components/ui/sortable";
 import { confirmAction } from "@/components/ui/confirm";
@@ -70,6 +71,9 @@ interface Handover {
 
 interface Installation extends InstallationWorkRow {
   id: string;
+  /** CR 31-Dec-2026: read-only 15 days after the project closes. */
+  edit_locked?: boolean;
+  edit_locks_on?: string | null;
   device: string;
   installed_by: string | null;
   /** Whether this reader may advance the checklist. The server decides — the
@@ -980,6 +984,10 @@ export default function InstallationTrackerPage() {
           </div>
         </div>
 
+        {/* CR 31-Dec-2026: read-only 15 days after the project closes. */}
+        <EditLockBanner locked={selected.edit_locked} locksOn={selected.edit_locks_on} noun="installation"
+          reopenUrl={`/sites/installations/${selected.id}/reopen/`} onReopened={() => loadDetail(selected.id)} />
+
         {/* Asset Header Card */}
         <div className="rounded-xl border border-border bg-card p-4 sm:p-5">
           {/* Picture, facts, progress side by side where there is room;
@@ -1555,7 +1563,7 @@ export default function InstallationTrackerPage() {
                 eye lands. */}
             {/* CR 23-Dec-2026 ref 2: talk on the job and tag people;
                 a tag's notification opens here (?chat=1). */}
-            <InstallationChat key={selected.id} installationId={selected.id} focus={params.get("chat") === "1"} currentUserId={user?.id} />
+            <RecordChat key={selected.id} endpoint="/sites/installation-messages/" parentKey="installation" parentId={selected.id} focus={params.get("chat") === "1"} currentUserId={user?.id} />
             <ActivityPanel
               endpoint={`/sites/installations/${selected.id}/activity/`}
               refreshKey={JSON.stringify(selected)}

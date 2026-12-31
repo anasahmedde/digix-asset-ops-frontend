@@ -324,7 +324,8 @@ export default function TeamsPage() {
         tabs={[
           { key: "people", label: "Employees", count: users.length },
           { key: "chart", label: "Organogram" },
-          { key: "roles", label: "Roles & Rights" },
+          // Only for whoever can change rights (CR 31-Dec-2026): to anyone else it was a page they could not use.
+          ...(can("manage_permissions") ? [{ key: "roles", label: "Roles & Rights" }] : []),
           // Logins are the Super Admin's: the tab is only there for whoever holds that right.
           ...(managesLogins ? [{ key: "accounts", label: "Accounts", count: users.filter((u) => !u.is_active).length || undefined }] : []),
         ]}
@@ -405,9 +406,9 @@ export default function TeamsPage() {
           </table>
         </div>
       </div>
-      ) : tab === "roles" ? (
+      ) : tab === "roles" && can("manage_permissions") ? (
         <div className="rounded-xl border border-border bg-card p-5">
-          <RolesMatrix readOnly={!can("manage_permissions")} />
+          <RolesMatrix />
         </div>
       ) : tab === "chart" ? (
         <div className="rounded-xl border border-border bg-card p-5">

@@ -34,11 +34,16 @@ function withTags(text: string, names: string[]) {
 }
 
 /**
- * The installation's chat (CR 23-Dec-2026 ref 2). Type @ and a name to tag
- * somebody; they are notified with a link that opens this chat.
+ * A record's chat: an installation (CR 23-Dec-2026 ref 2), a maintenance job
+ * or a project (CR 31-Dec-2026). Type @ and a name to tag somebody; they are
+ * notified with a link that opens this chat.
  */
-export function InstallationChat({ installationId, focus = false, currentUserId }: {
-  installationId: string;
+export function RecordChat({ endpoint, parentKey, parentId, focus = false, currentUserId }: {
+  /** The record's message list, e.g. "/teams/messages/". */
+  endpoint: string;
+  /** The field naming the record, e.g. "project". */
+  parentKey: string;
+  parentId: string;
   /** Opened from a notification: bring the chat into view. */
   focus?: boolean;
   currentUserId?: string;
@@ -54,13 +59,13 @@ export function InstallationChat({ installationId, focus = false, currentUserId 
   const list = useRef<HTMLDivElement>(null);
 
   const load = useCallback(() => {
-    api.get("/sites/installation-messages/", { params: { installation: installationId, page_size: 500 } })
+    api.get(endpoint, { params: { [parentKey]: parentId, page_size: 500 } })
       .then(({ data }) => setMessages(data.results ?? data))
       .catch(() => {});
-  }, [installationId]);
+  }, [endpoint, parentKey, parentId]);
   useEffect(load, [load]);
   useEffect(() => {
-    api.get("/accounts/users/", { params: { is_active: true, page_size: 500 } })
+    api.get("/chat/people/")
       .then(({ data }) => setPeople((data.results ?? data).map((u: { id: string; full_name?: string; username: string; role_label?: string }) => ({
         id: u.id, name: u.full_name || u.username, role: u.role_label ?? "",
       }))))
@@ -105,7 +110,7 @@ export function InstallationChat({ installationId, focus = false, currentUserId 
     try {
       // Only the tags still in the text count.
       const mentions = tagged.filter((p) => text.includes(`@${p.name}`)).map((p) => p.id);
-      await api.post("/sites/installation-messages/", { installation: installationId, text, mentions });
+      await api.post(endpoint, { [parentKey]: parentId, text, mentions });
       setText("");
       setTagged([]);
       load();
@@ -119,7 +124,7 @@ export function InstallationChat({ installationId, focus = false, currentUserId 
   const matches = query === null ? [] : people.filter((p) => p.id !== currentUserId && p.name.toLowerCase().includes(query)).slice(0, 6);
 
   return (
-    <section ref={box} id="installation-chat" aria-label="Chat" className="rounded-xl border border-border bg-card p-5">
+    <section ref={box} id={`${parentKey}-chat`} aria-label="Chat" className="rounded-xl border border-border bg-card p-5">
       <div className="mb-3 flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <MessageSquare className="h-4 w-4 text-primary" /> Chat
@@ -158,10 +163,10 @@ export function InstallationChat({ installationId, focus = false, currentUserId 
             ))}
           </ul>
         )}
-        <label htmlFor="installation-chat-text" className="sr-only">Message</label>
+        <label htmlFor={`${parentKey}-chat-text`} className="sr-only">Message</label>
         <textarea
           ref={input}
-          id="installation-chat-text"
+          id={`${parentKey}-chat-text`}
           rows={2}
           value={text}
           onChange={(e) => onType(e.target.value)}

@@ -205,7 +205,8 @@ export default function ChatPage() {
   async function openNewChatDialog() {
     setShowNewChat(true);
     try {
-      const { data } = await api.get("/accounts/users/", { params: { page_size: 100, is_active: true } });
+      // Chat's own list: it does not need "See the team".
+      const { data } = await api.get("/chat/people/");
       setUsers((data.results ?? data ?? []).filter((u: TeamUser) => u.id !== currentUserId));
     } catch {
       toast.error("Failed to load users");

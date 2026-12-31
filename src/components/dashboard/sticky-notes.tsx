@@ -87,7 +87,7 @@ export function StickyNotes() {
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    api.get("/accounts/users/", { params: { is_active: true, page_size: 200 } })
+    api.get("/chat/people/")
       .then((r) =>
         setPeople(
           (r.data.results ?? r.data).map((u: { id: string; first_name: string; last_name: string; username: string }) => ({
