@@ -54,7 +54,7 @@ interface PartRequest {
 /** One round of the schedule: planned, under way, or closed out. */
 interface Visit {
   id: string;
-  /** CR 31-Dec-2026: read-only 15 days after the visit was completed. */
+  /** CR 31-Dec-2026: read-only 21 days after the visit was completed. */
   edit_locked?: boolean;
   edit_locks_on?: string | null;
   due_date: string;

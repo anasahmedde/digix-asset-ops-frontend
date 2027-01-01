@@ -18,9 +18,10 @@ function lastDay(locksOn: string) {
 }
 
 /**
- * CR 31-Dec-2026: an installation locks 15 days after its project closes, a
- * maintenance visit 15 days after it is completed. Says so, and offers the
- * Super Admin the reopen (another 15 days).
+ * CR 31-Dec-2026: an installation locks 21 days after its project closes, a
+ * maintenance visit 21 days after it is completed; until then only managers
+ * ("Change completed work") change it. Says so, and offers the Super Admin
+ * the reopen (another 21 days).
  */
 export function EditLockBanner({ locked, locksOn, reopenUrl, noun, onReopened }: {
   locked?: boolean;
@@ -37,8 +38,8 @@ export function EditLockBanner({ locked, locksOn, reopenUrl, noun, onReopened }:
 
   async function reopen() {
     const reason = await askReason({
-      title: `Reopen this ${noun} for 15 days?`,
-      message: "It can be changed again for 15 days from now. The reason goes on its Activity.",
+      title: `Reopen this ${noun} for 21 days?`,
+      message: "It can be changed again for 21 days from now. The reason goes on its Activity.",
       confirmLabel: "Reopen",
       reason: { placeholder: "Why it needs changing" },
     });
@@ -46,7 +47,7 @@ export function EditLockBanner({ locked, locksOn, reopenUrl, noun, onReopened }:
     setBusy(true);
     try {
       await api.post(reopenUrl, { reason });
-      toast.success(`Reopened for 15 days`);
+      toast.success(`Reopened for 21 days`);
       onReopened();
     } catch (err) {
       toast.error(getApiError(err, "Could not reopen it"));
@@ -59,7 +60,9 @@ export function EditLockBanner({ locked, locksOn, reopenUrl, noun, onReopened }:
     return (
       <p className="flex items-center gap-2 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
         <LockOpen className="h-3.5 w-3.5 shrink-0" />
-        Can be changed until {lastDay(locksOn)}. After that it locks.
+        {can("edit_closed_work")
+          ? `Completed work: managers can change it until ${lastDay(locksOn)}. After that it locks.`
+          : `Completed work: only managers can change it now, until ${lastDay(locksOn)}. After that it locks.`}
       </p>
     );
   }
@@ -75,7 +78,7 @@ export function EditLockBanner({ locked, locksOn, reopenUrl, noun, onReopened }:
       {can("reopen_locked") && (
         <button type="button" onClick={reopen} disabled={busy}
           className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/50 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-amber-500/15 disabled:opacity-50">
-          <LockOpen className="h-3.5 w-3.5" /> Reopen for 15 days
+          <LockOpen className="h-3.5 w-3.5" /> Reopen for 21 days
         </button>
       )}
     </div>

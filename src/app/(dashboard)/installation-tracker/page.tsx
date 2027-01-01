@@ -71,7 +71,7 @@ interface Handover {
 
 interface Installation extends InstallationWorkRow {
   id: string;
-  /** CR 31-Dec-2026: read-only 15 days after the project closes. */
+  /** CR 31-Dec-2026: read-only 21 days after the project closes. */
   edit_locked?: boolean;
   edit_locks_on?: string | null;
   device: string;
@@ -984,7 +984,7 @@ export default function InstallationTrackerPage() {
           </div>
         </div>
 
-        {/* CR 31-Dec-2026: read-only 15 days after the project closes. */}
+        {/* CR 31-Dec-2026: read-only 21 days after the project closes. */}
         <EditLockBanner locked={selected.edit_locked} locksOn={selected.edit_locks_on} noun="installation"
           reopenUrl={`/sites/installations/${selected.id}/reopen/`} onReopened={() => loadDetail(selected.id)} />
 

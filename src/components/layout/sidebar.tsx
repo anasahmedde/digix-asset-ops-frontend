@@ -89,6 +89,13 @@ const navigation: NavItem[] = [
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
+/** The pages a right puts in the menu, for Roles & Rights: untick them all
+ *  and the page leaves that role's menu. */
+export const MENU_PAGES: { name: string; keys: string[] }[] = navigation
+  .flatMap((n) => [n, ...(n.children ?? [])])
+  .filter((n) => n.capability)
+  .map((n) => ({ name: n.name, keys: ([] as string[]).concat(n.capability!) }));
+
 /** The menu in the order the Administrator set: pages by address, top to
  *  bottom. A page the saved order does not name yet goes after the rest. */
 function arrange(items: NavItem[], order: string[]): NavItem[] {

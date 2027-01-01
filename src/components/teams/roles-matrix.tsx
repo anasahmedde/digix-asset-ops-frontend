@@ -4,6 +4,7 @@ import { AlertTriangle, Check, Pencil, Plus, Search, Trash2, X } from "lucide-re
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { MENU_PAGES } from "@/components/layout/sidebar";
 import { Modal } from "@/components/ui/modal";
 import { confirmAction } from "@/components/ui/confirm";
 import api from "@/lib/api";
@@ -139,6 +140,47 @@ export function RolesMatrix({ readOnly = false }: { readOnly?: boolean }) {
     setDraft((prev) => {
       const next = new Set(prev[roleId] ?? []);
       next.delete(capKey);
+      goWith.forEach((c) => next.delete(c.key));
+      return { ...prev, [roleId]: next };
+    });
+  }
+
+  /** A page is in a role's menu while it holds any right that shows it. */
+  function showsPage(roleId: string, keys: string[]) {
+    return keys.some((k) => (draft[roleId]?.has(k) ?? false) || heldOnBy(roleId, k).length > 0);
+  }
+
+  /** Put a page in a role's menu, or take it out with every right that
+   *  needs it (client, 1-Jan-2027: "hide Teams, Warranties, Maintenance"). */
+  async function togglePage(roleId: string, page: { name: string; keys: string[] }) {
+    const held = draft[roleId] ?? new Set<string>();
+    if (!showsPage(roleId, page.keys)) {
+      setDraft((prev) => {
+        const next = new Set(prev[roleId] ?? []);
+        page.keys.forEach((k) => { next.add(k); needs(k).forEach((n) => next.add(n)); });
+        return { ...prev, [roleId]: next };
+      });
+      return;
+    }
+    const goWith = caps.filter((c) => held.has(c.key) && !page.keys.includes(c.key)
+      && page.keys.some((k) => needs(c.key).has(k)));
+    const alsoHides = MENU_PAGES.filter((p) => p.name !== page.name && p.keys.every((k) => page.keys.includes(k)));
+    if (goWith.length > 0 || alsoHides.length > 0) {
+      const role = roles.find((r) => r.id === roleId);
+      const ok = await confirmAction({
+        title: `Take ${page.name} out of the menu for ${role ? role.label : "this role"}?`,
+        message: [
+          goWith.length ? `These rights need it, so they are unticked too: ${goWith.map((c) => c.label).join(", ")}.` : "",
+          alsoHides.length ? `${alsoHides.map((p) => p.name).join(", ")} ${alsoHides.length === 1 ? "goes" : "go"} with it.` : "",
+        ].filter(Boolean).join(" "),
+        confirmLabel: "Take it out",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setDraft((prev) => {
+      const next = new Set(prev[roleId] ?? []);
+      page.keys.forEach((k) => next.delete(k));
       goWith.forEach((c) => next.delete(c.key));
       return { ...prev, [roleId]: next };
     });
@@ -365,6 +407,44 @@ export function RolesMatrix({ readOnly = false }: { readOnly?: boolean }) {
                   No right matches &ldquo;{query}&rdquo;.
                 </td>
               </tr>
+            )}
+            {!q && (
+              <Fragment>
+                <tr className="border-b border-border/60 bg-secondary/20">
+                  <td className="sticky left-0 z-10 border-b border-border/60 bg-secondary px-4 py-1.5 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Pages in the menu
+                  </td>
+                  <td colSpan={roles.length} className="border-b border-border/60 px-4 py-1.5 text-2xs text-muted-foreground">
+                    Untick a page and it leaves the menu of everyone in that role. A person&apos;s own adjustments on the Employees tab still count.
+                  </td>
+                </tr>
+                {MENU_PAGES.map((page) => {
+                  const shared = MENU_PAGES.filter((p) => p.name !== page.name && p.keys.some((k) => page.keys.includes(k)));
+                  return (
+                    <tr key={`menu-${page.name}`} className="group">
+                      <td className="sticky left-0 z-10 border-b border-border/60 bg-card px-4 py-2 group-hover:bg-secondary">
+                        <span className="text-sm font-medium text-foreground">{page.name}</span>
+                        <span className="block text-2xs leading-snug text-muted-foreground">
+                          Shown with {page.keys.map((k) => caps.find((c) => c.key === k)?.label ?? k).join(" or ")}
+                          {shared.length > 0 && ` · together with ${shared.map((p) => p.name).join(", ")}`}
+                        </span>
+                      </td>
+                      {roles.map((role) => (
+                        <td key={role.id} className="border-b border-border/60 px-2 py-2 text-center group-hover:bg-secondary/20">
+                          <input
+                            type="checkbox"
+                            checked={showsPage(role.id, page.keys)}
+                            disabled={readOnly}
+                            onChange={() => togglePage(role.id, page)}
+                            aria-label={`${page.name} in the menu for ${role.label}`}
+                            className="h-4 w-4 rounded border-border accent-[hsl(var(--primary))]"
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </Fragment>
             )}
             {modules.map((mod) => {
               const rows = KINDS.flatMap((k) => shown.filter((c) => c.module === mod && c.kind === k));
